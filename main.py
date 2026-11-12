@@ -11,6 +11,7 @@ import argparse
 from pathlib import Path
 
 from qaei import constants as c
+from qaei import contrails
 from qaei.airline import AIRLINES
 from qaei.emissions import cruise_emissions
 from qaei.gridding import calc_area, grid_mission
@@ -71,6 +72,16 @@ def run_basic(data_dir, out_dir):
         ("Annual CO2 emissions", n * flight["CO2"], "kg"),
         ("Annual NOx emissions", n * flight["NOx"], "kg"),
         ("Annual nvPM emissions", n * flight["nvPM_number"], "particles"),
+    ]
+
+    ef, ef_distance = contrails.load_contrail_ef(data_dir / "QAEI_Contrails", airline.data_name)
+    ef_year = contrails.annual_energy_forcing(ef, ef_distance, flight["distance"] * 1e-3, n)
+    warming, cooling = contrails.contrail_fractions(ef)
+    rows += [
+        ("Mean contrail energy forcing", ef.mean() / ef_distance, "J/km"),
+        ("Climate impact of contrails", contrails.ef_to_co2e(ef_year) * 1e-3, "tCO2e"),
+        ("Flights with net warming contrail", 100 * warming, "%"),
+        ("Flights with net cooling contrail", 100 * cooling, "%"),
     ]
     write_numerical(out_dir / "numerical.dat", rows)
     plot_fuelburn(annual_fuel_map(airline, flight), out_dir / "Fuelburn.png")

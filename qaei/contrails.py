@@ -1,5 +1,7 @@
 """Contrail formation thermodynamics and conversion of energy forcing to CO2-equivalent."""
 
+from pathlib import Path
+
 import numpy as np
 
 from . import constants as c
@@ -44,6 +46,30 @@ def sac_margin(T, p, rhi, eta):
 def forms_and_persists(T, p, rhi, eta):
     """Whether a contrail forms (SAC) and whether it persists (ice supersaturation)."""
     return sac_margin(T, p, rhi, eta) < 0.0, rhi > 1.0
+
+
+def load_contrail_ef(folder, data_name):
+    """Daily contrail energy forcing (J per flight) for a year and the simulated route length (km)."""
+    ef = []
+    for month in range(1, 13):
+        with np.load(Path(folder) / f"{data_name}_{month:02d}.npz") as z:
+            ef.append(z["ef"])
+            distance = float(z["distance_in_km"])
+    return np.concatenate(ef), distance
+
+
+def annual_energy_forcing(ef, data_distance, distance, flights):
+    """Annual contrail energy forcing (J), scaling the mean forcing per km to our route.
+
+    data_distance and distance are in km. The return leg is assumed to
+    produce the same forcing as the outbound leg.
+    """
+    return ef.mean() / data_distance * distance * flights
+
+
+def contrail_fractions(ef):
+    """Fraction of flights with a net warming and a net cooling contrail."""
+    return np.mean(ef > 0.0), np.mean(ef < 0.0)
 
 
 def ef_to_co2e(energy_forcing):
