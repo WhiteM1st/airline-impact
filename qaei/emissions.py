@@ -74,7 +74,7 @@ def nvPM_EI(engine, mach, T, p, ff):
 
 
 def nvPM_EI_MEEM(engine_sl, mach, T, p, ff, hydrogen_content=13.8):
-    """nvPM mass (mg/kg) and number (particles/kg) EIs with MEEM (Ahrens et al.).
+    """nvPM mass (mg/kg) and number (particles/kg) EIs with MEEM2 (Ahrens et al., 2025).
 
     engine_sl holds the system-loss-corrected databank values (not the
     as-measured ones on the data card). The databank profile is interpolated

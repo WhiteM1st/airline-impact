@@ -41,7 +41,7 @@ Advanced (set 1):
 - Poll-Schumann performance model (the pycontrails implementation and its A321neo coefficients) flown along the great circle in 20 s steps: climb with a 250/290 kt schedule, cruise at M0.78 on semicircular flight levels with step climbs, 3 degree descent. Start mass is iterated so the aircraft carries trip fuel, 5% contingency and 75 min of reserve.
 - An along-track wind: 21 m/s tailwind eastbound (Williams 2016) and 10 m/s headwind westbound (my guess; westbound flights route around the jet).
 - BFFM2 NOx at every step instead of once for the mean cruise fuel flow.
-- nvPM with MEEM (Ahrens et al.), using the loss-corrected databank values. The data card numbers aren't loss corrected, which turns out to be the biggest change.
+- nvPM with MEEM2 (Ahrens et al. 2025, the pycontrails version), using the loss-corrected databank values. The data card numbers aren't loss corrected, which turns out to be the biggest change.
 - Fuel gridded at 1 x 1 degree x 100 m.
 - A Monte Carlo over the emissions inputs and the rest of the impact chain (atmospheric response, health functions, GWP of NOx, contrail forcing, VSL, SCC at three discount rates), so every number comes with a spread. It also splits the variance between the groups.
 
