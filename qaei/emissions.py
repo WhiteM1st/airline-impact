@@ -36,13 +36,14 @@ def sea_level_fuel_flow(ff, mach, T, p):
 def _interp_loglog(x, xs, ys):
     """Piecewise-linear interpolation in log-log space, held constant outside the data.
 
-    Falls back to linear interpolation if any ordinate is zero.
+    Falls back to linear interpolation if any ordinate is zero. Works on
+    scalars or arrays of x.
     """
     xs = np.asarray(xs, dtype=float)
     ys = np.asarray(ys, dtype=float)
     if np.any(ys <= 0.0):
-        return float(np.interp(x, xs, ys))
-    return float(np.exp(np.interp(np.log(x), np.log(xs), np.log(ys))))
+        return np.interp(x, xs, ys)
+    return np.exp(np.interp(np.log(x), np.log(xs), np.log(ys)))
 
 
 def NOx_EI(engine, mach, T, p, ff, q=0.0):
@@ -70,6 +71,35 @@ def nvPM_EI(engine, mach, T, p, ff):
     ff_sl = sea_level_fuel_flow(ff, mach, T, p)
     ref = fuel_flow * INSTALLATION
     return _interp_loglog(ff_sl, ref, ei_mass), _interp_loglog(ff_sl, ref, ei_number)
+
+
+def nvPM_EI_MEEM(engine_sl, mach, T, p, ff, hydrogen_content=13.8):
+    """nvPM mass (mg/kg) and number (particles/kg) EIs with MEEM (Ahrens et al.).
+
+    engine_sl holds the system-loss-corrected databank values (not the
+    as-measured ones on the data card). The databank profile is interpolated
+    at the sea-level-equivalent fuel flow and then taken to altitude with
+    the MEEM pressure and temperature scaling, as implemented in pycontrails.
+    """
+    from pycontrails.models.emissions import nvpm
+
+    ff_ref = engine_sl.fuel_flow    # idle, approach, climb-out, take-off
+    mass = np.array(engine_sl.ei_nvpm_mass) * 1e-6     # mg/kg -> kg/kg
+    number = np.array(engine_sl.ei_nvpm_number)
+    args = dict(combustor=engine_sl.combustor, hydrogen_content=hydrogen_content,
+                ff_7=ff_ref[0], ff_30=ff_ref[1], ff_85=ff_ref[2], ff_100=ff_ref[3])
+    m_prof = nvpm.nvpm_mass_emission_profiles_meem(
+        **args, nvpm_ei_m_7=mass[0], nvpm_ei_m_30=mass[1],
+        nvpm_ei_m_85=mass[2], nvpm_ei_m_100=mass[3])
+    n_prof = nvpm.nvpm_number_emission_profiles_meem(
+        **args, nvpm_ei_n_7=number[0], nvpm_ei_n_30=number[1],
+        nvpm_ei_n_85=number[2], nvpm_ei_n_100=number[3])
+    tas = np.asarray(mach) * np.sqrt(c.GAMMA * c.R_AIR * np.asarray(T))
+    ei_m, ei_n = nvpm.estimate_nvpm_meem(
+        m_prof, n_prof, np.atleast_1d(np.asarray(ff, dtype=float)),
+        np.atleast_1d(tas), np.atleast_1d(np.asarray(p, dtype=float)),
+        np.atleast_1d(np.asarray(T, dtype=float)), ff_ref[0], ff_ref[3])
+    return ei_m * 1e6, ei_n
 
 
 def cruise_emissions(engine, n_engines, fuel, time, mach, T, p, q=0.0):

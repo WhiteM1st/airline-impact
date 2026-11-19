@@ -25,6 +25,7 @@ class Engine:
     ei_nox: tuple          # g/kg
     ei_nvpm_mass: tuple    # mg/kg
     ei_nvpm_number: tuple  # particles/kg
+    combustor: str = ""
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,19 @@ PW1100G = Engine(
     ei_nox=(5.74, 10.79, 22.01, 28.88),
     ei_nvpm_mass=(2.7, 0.4, 31.4, 37.7),
     ei_nvpm_number=(3.25e14, 4.07e13, 4.01e14, 3.12e14),
+    combustor="TALON X, Block-D",
+)
+
+# The data card nvPM values are as measured at the instrument. MEEM wants the
+# system-loss-corrected ones, which are also in the ICAO databank (v32, same
+# UID 01P22PW165, "EImass_SL" and "EInum_SL" columns).
+PW1100G_LOSS_CORRECTED = Engine(
+    "Pratt & Whitney PW1130G-JM (loss corrected)",
+    fuel_flow=PW1100G.fuel_flow,
+    ei_nox=PW1100G.ei_nox,
+    ei_nvpm_mass=(6.025, 0.8665, 38.71, 44.89),
+    ei_nvpm_number=(4.507e15, 4.302e14, 1.380e15, 8.716e14),
+    combustor="TALON X, Block-D",
 )
 
 AIRLINES = {

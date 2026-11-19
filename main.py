@@ -1,23 +1,30 @@
 """Airline impact assessment beyond CO2.
 
 Usage:
-    python3 main.py path/to/data
+    python3 main.py path/to/data [--samples N]
 
-where path/to/data holds the Emissions and GC_Output directories of the
-QAEI coursework input data.
+where path/to/data holds the Emissions, GC_Output and QAEI_Contrails
+directories of the QAEI coursework input data. Writes Results_Basic/ (basic
+methods throughout) and Results_Advanced/ (advanced emissions method).
 """
 
 import argparse
 from pathlib import Path
 
+import numpy as np
+
 from qaei import constants as c
-from qaei import contrails
+from qaei.advanced import (GROUPS, Inputs, annual_fuel_grid, fly_year, phase_summary,
+                           sample_inputs)
 from qaei.airline import AIRLINES
+from qaei.assessment import (Contrails, compare_saf, result_rows, saf_emissions, saf_rows,
+                             scenario, write_numerical)
+from qaei.composition import Response, nox_in_emissions_file
 from qaei.emissions import cruise_emissions
 from qaei.gridding import calc_area, grid_mission
 from qaei.mission import (breguet_constant, cruise_fuel, cruise_mission,
                           end_of_cruise_mass, isa)
-from qaei.plotting import plot_fuelburn
+from qaei.plotting import plot_cubed_sphere, plot_fuelburn
 
 AIRLINE = "legacy"
 CRUISE_ALTITUDE = 11000.0   # m
@@ -25,7 +32,7 @@ ETA_OVERALL = 0.30
 
 
 def fly_mission(airline, altitude=CRUISE_ALTITUDE, eta=ETA_OVERALL):
-    """Cruise fuel burn and emissions for a single flight."""
+    """Basic method: cruise fuel burn and emissions for a single flight."""
     ac = airline.aircraft
     T, p = isa(altitude)
     distance, time = cruise_mission(airline.origin, airline.destination, ac.mach, altitude)
@@ -49,49 +56,225 @@ def annual_fuel_map(airline, flight):
     return annual / (calc_area() * 1e-6)
 
 
-def write_numerical(path, rows):
-    """Write labelled results, one per line, as 'label = value unit'."""
-    width = max(len(label) for label, _, _ in rows)
-    with open(path, "w") as f:
-        for label, value, unit in rows:
-            f.write(f"{label:<{width}} = {value:.6e} {unit}\n")
+def contrail_rows(con, distance_km, res):
+    return [
+        ("Mean contrail energy forcing per flight-km", con.per_km, "J/km"),
+        ("Annual contrail energy forcing", con.annual(distance_km, c.FLIGHTS_PER_YEAR), "J"),
+        ("Flights with net warming contrail", 100 * con.warming, "%"),
+        ("Flights with net cooling contrail", 100 * con.cooling, "%"),
+        ("Flights with no persistent contrail", 100 * (1 - con.warming - con.cooling), "%"),
+    ]
+
+
+def maps(out_dir, response, nox, fuel_density):
+    plot_fuelburn(fuel_density, out_dir / "Fuelburn.png")
+    plot_cubed_sphere(response.grid, response.surface_ozone(nox) * 1e12, out_dir / "Ozone.png",
+                      "Change in annual mean surface ozone, pptv")
+    plot_cubed_sphere(response.grid, response.surface_pm(nox) * 1e3, out_dir / "PM.png",
+                      "Change in annual mean surface PM$_{2.5}$, ng m$^{-3}$")
 
 
 def run_basic(data_dir, out_dir):
     airline = AIRLINES[AIRLINE]
     out_dir.mkdir(exist_ok=True)
+    n = c.FLIGHTS_PER_YEAR
+    seats = airline.aircraft.seats
 
     flight = fly_mission(airline)
+    distance_km = flight["distance"] * 1e-3
+    annual = {k: n * flight[k] for k in ("fuel", "CO2", "NOx", "nvPM_number", "nvPM_mass", "SO2")}
+
+    response = Response(data_dir, airline.data_name)
+    sens = response.sensitivity()
+    con = Contrails(data_dir, airline.data_name)
+    ef_year = con.annual(distance_km, n)
+
+    bau = scenario(annual, sens, ef_year, annual["fuel"])
+    saf_annual = saf_emissions(annual)
+    saf = scenario(saf_annual, sens, ef_year, annual["fuel"])
+    delta = compare_saf(bau, saf, c.SAF_CONTRAIL_FACTOR, annual["fuel"])
+
+    file_nox = nox_in_emissions_file(data_dir / "Emissions" / f"{airline.data_name}.nc")
+    sections = [
+        (f"{airline.name}: {airline.aircraft.name}, {airline.engine.name} x2, LHR-BOS, "
+         f"load factor {airline.load_factor:.0%}. Basic methods.", [
+            ("Great-circle distance", distance_km, "km"),
+            ("Flights per year (one return trip a day)", n, "flights"),
+            ("Cruise fuel per flight", flight["fuel"], "kg"),
+            ("Cruise time per flight", flight["time"] / 3600, "h"),
+            ("Cruise NOx emissions index", flight["EI_NOx"], "g/kg"),
+            ("Cruise nvPM number emissions index", flight["EI_nvPM_number"], "1/kg"),
+            ("Cruise nvPM mass emissions index", flight["EI_nvPM_mass"], "mg/kg"),
+            ("NOx in the GEOS-Chem route run (as stated)", c.NOX_REFERENCE, "kg/yr"),
+            ("NOx in the route emissions file (integrated)", file_nox, "kg/yr"),
+        ]),
+        ("Business as usual (conventional jet fuel)",
+         result_rows("", annual, bau, seats, distance_km, n)),
+        ("Contrails (pre-computed pyContrails runs, 2019 weather)",
+         contrail_rows(con, distance_km, bau)),
+        ("SAF scenario: sulphur-free, 50% fewer particles, 5% less NOx, twice the fuel price",
+         result_rows("SAF: ", saf_annual, saf, seats, distance_km, n)),
+        ("SAF versus business as usual", saf_rows(delta)),
+    ]
+    write_numerical(out_dir / "numerical.dat", sections)
+    maps(out_dir, response, annual["NOx"], annual_fuel_map(airline, flight))
+    return {"annual": annual, "bau": bau, "saf": saf, "delta": delta, "flight": flight}
+
+
+def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
+    airline = AIRLINES[AIRLINE]
+    out_dir.mkdir(exist_ok=True)
     n = c.FLIGHTS_PER_YEAR
-    rows = [
-        ("Great-circle distance", flight["distance"] * 1e-3, "km"),
-        ("Cruise fuel per flight", flight["fuel"], "kg"),
-        ("Cruise NOx emissions index", flight["EI_NOx"], "g/kg"),
-        ("Cruise nvPM number emissions index", flight["EI_nvPM_number"], "1/kg"),
-        ("Annual fuel burn", n * flight["fuel"], "kg"),
-        ("Annual CO2 emissions", n * flight["CO2"], "kg"),
-        ("Annual NOx emissions", n * flight["NOx"], "kg"),
-        ("Annual nvPM emissions", n * flight["nvPM_number"], "particles"),
+    seats = airline.aircraft.seats
+
+    legs, annual = fly_year(airline, Inputs())
+    annual = {k: float(np.squeeze(v)) for k, v in annual.items()}
+    distance_km = legs["out"]["leg"]["distance"] * 1e-3
+    fuel_paid = annual["fuel"] + annual["lto_fuel"]
+
+    response = Response(data_dir, airline.data_name)
+    sens = response.sensitivity()
+    con = Contrails(data_dir, airline.data_name)
+    ef_year = con.annual(distance_km, n)
+
+    bau = scenario(annual, sens, ef_year, fuel_paid)
+    saf_annual = saf_emissions(annual)
+    saf = scenario(saf_annual, sens, ef_year, fuel_paid)
+    delta = compare_saf(bau, saf, c.SAF_CONTRAIL_FACTOR, fuel_paid)
+
+    flight_rows = []
+    for key, name in (("out", "LHR-BOS"), ("back", "BOS-LHR")):
+        leg = legs[key]["leg"]
+        em = legs[key]["em"]
+        fuel = em["fuel"][0].sum()
+        flight_rows += [
+            (f"{name} start mass at 3000 ft", leg["start_mass"][0], "kg"),
+            (f"{name} reserve fuel carried", leg["reserve"][0], "kg"),
+            (f"{name} time above 3000 ft", leg["dt"][0].sum() / 3600, "h"),
+            (f"{name} fuel above 3000 ft", fuel, "kg"),
+            (f"{name} NOx emissions index (mean)", em["NOx"][0].sum() / fuel * 1e3, "g/kg"),
+            (f"{name} nvPM number emissions index (mean)", em["nvPM_number"][0].sum() / fuel, "1/kg"),
+        ]
+        for phase, (t, f, x) in phase_summary(legs[key]).items():
+            flight_rows += [(f"{name} {phase} time", t / 60, "min"),
+                            (f"{name} {phase} fuel", f, "kg")]
+    flight_rows += [
+        ("Annual LTO fuel (not in totals)", annual["lto_fuel"], "kg"),
+        ("Annual LTO NOx (not in totals)", annual["lto_nox"], "kg"),
     ]
 
-    ef, ef_distance = contrails.load_contrail_ef(data_dir / "QAEI_Contrails", airline.data_name)
-    ef_year = contrails.annual_energy_forcing(ef, ef_distance, flight["distance"] * 1e-3, n)
-    warming, cooling = contrails.contrail_fractions(ef)
-    rows += [
-        ("Mean contrail energy forcing", ef.mean() / ef_distance, "J/km"),
-        ("Climate impact of contrails", contrails.ef_to_co2e(ef_year) * 1e-3, "tCO2e"),
-        ("Flights with net warming contrail", 100 * warming, "%"),
-        ("Flights with net cooling contrail", 100 * cooling, "%"),
+    mc_rows, mc = monte_carlo(airline, sens, con, distance_km, n_samples, seed)
+
+    sections = [
+        (f"{airline.name}: advanced emissions method (Poll-Schumann trajectory, "
+         "BFFM2 per time step, MEEM nvPM)", [
+            ("Great-circle distance", distance_km, "km"),
+            ("Flights per year (one return trip a day)", n, "flights"),
+        ] + flight_rows),
+        ("Business as usual (conventional jet fuel), airborne above 3000 ft",
+         result_rows("", annual, bau, seats, distance_km, n)),
+        ("Contrails (pre-computed pyContrails runs, 2019 weather)",
+         contrail_rows(con, distance_km, bau)),
+        ("SAF scenario: sulphur-free, 50% fewer particles, 5% less NOx, twice the fuel price",
+         result_rows("SAF: ", saf_annual, saf, seats, distance_km, n)),
+        ("SAF versus business as usual", saf_rows(delta)),
+        (f"Monte Carlo uncertainty ({n_samples} samples): mean, 5th, 50th, 95th percentiles",
+         mc_rows),
     ]
-    write_numerical(out_dir / "numerical.dat", rows)
-    plot_fuelburn(annual_fuel_map(airline, flight), out_dir / "Fuelburn.png")
+    write_numerical(out_dir / "numerical.dat", sections)
+
+    grid = annual_fuel_grid(legs)
+    save_fuel_grid(grid, out_dir / "Fuelburn_3d.nc")
+    maps(out_dir, response, annual["NOx"], grid.sum(axis=0) / (calc_area() * 1e-6))
+    from qaei.plotting import plot_profile, plot_uncertainty
+    plot_profile(legs, out_dir / "Profile.png")
+    plot_uncertainty(mc, out_dir / "Uncertainty.png")
+    return {"annual": annual, "bau": bau, "saf": saf, "delta": delta, "mc": mc, "legs": legs}
+
+
+def monte_carlo(airline, sens, con, distance_km, n_samples, seed):
+    """Propagate the uncertain inputs through the whole chain, BAU and SAF."""
+    rng = np.random.default_rng(seed)
+    em_inputs, p = sample_inputs(n_samples, rng)
+    _, annual = fly_year(airline, em_inputs)
+    n = c.FLIGHTS_PER_YEAR
+    fuel_paid = annual["fuel"] + annual["lto_fuel"]
+
+    def run(params, ann):
+        ef = con.annual(distance_km, n, params.get("contrail_warm", 1.0),
+                        params.get("contrail_cool", 1.0))
+        price = params.get("fuel_price", c.JET_FUEL_USD_PER_KG)
+        bau = scenario(ann, sens, ef, fuel_paid, params, price)
+        saf = scenario(saf_emissions(ann), sens, ef, fuel_paid, params, price)
+        delta = compare_saf(bau, saf, params.get("saf_contrail", c.SAF_CONTRAIL_FACTOR),
+                            fuel_paid, price)
+        return bau, delta
+
+    bau, delta = run(p, annual)
+    climate = (bau["co2e_co2"] + bau["co2e_nox"] + bau["co2e_contrail"]) * 1e-3
+    deaths = bau["deaths_o3"] + bau["deaths_pm"]
+    mc = {"fuel": annual["fuel"], "NOx": annual["NOx"], "nvPM": annual["nvPM_number"],
+          "deaths": deaths, "climate": climate, "cost": bau["usd_total"],
+          "saf_net": delta["net"], "saf_env": delta["environment"]}
+
+    # Contribution of each group of inputs to the spread of the total cost:
+    # vary one group, hold the others at their central values.
+    nominal_annual = {k: np.full(n_samples, np.median(v)) for k, v in annual.items()}
+    shares = {}
+    for group, keys in GROUPS.items():
+        if keys:
+            b, _ = run({k: p[k] for k in keys}, nominal_annual)
+        else:
+            b, _ = run({}, annual)
+        shares[group] = np.var(b["usd_total"])
+    total = sum(shares.values())
+
+    def stats(label, x, unit):
+        q = np.percentile(x, [5, 50, 95])
+        return [(f"{label} (mean)", np.mean(x), unit), (f"{label} (5th)", q[0], unit),
+                (f"{label} (50th)", q[1], unit), (f"{label} (95th)", q[2], unit)]
+
+    rows = []
+    rows += stats("Annual fuel burn above 3000 ft", mc["fuel"], "kg")
+    rows += stats("Annual NOx emissions", mc["NOx"], "kg")
+    rows += stats("Annual nvPM emissions (number)", mc["nvPM"], "particles")
+    rows += stats("Ozone + PM2.5 mortalities", deaths, "deaths/yr")
+    rows += stats("Climate impact (CO2 + NOx + contrails)", climate, "tCO2e")
+    rows += stats("Climate impact of contrails", bau["co2e_contrail"] * 1e-3, "tCO2e")
+    rows += stats("Total environmental cost", bau["usd_total"], "USD2024/yr")
+    rows += stats("SAF total environmental benefit", delta["environment"], "USD2024/yr")
+    rows += stats("SAF net benefit", delta["net"], "USD2024/yr")
+    rows += [("Probability that SAF pays for itself", 100 * np.mean(delta["net"] > 0), "%"),
+             ("Probability that contrails cool on balance",
+              100 * np.mean(bau["co2e_contrail"] < 0), "%")]
+    rows += [(f"Share of cost variance from {g}", 100 * v / total, "%") for g, v in shares.items()]
+    mc["shares"] = {g: v / total for g, v in shares.items()}
+    return rows, mc
+
+
+def save_fuel_grid(grid, path):
+    """Annual fuel burn on the 1 x 1 degree x 100 m grid as a compressed netCDF file."""
+    import xarray as xr
+    from qaei.gridding import LAT_EDGES, LEVEL_DEPTH, LON_EDGES
+    ds = xr.Dataset(
+        {"fuel_burn": (("altitude", "lat", "lon"), grid.astype(np.float32),
+                       {"units": "kg/yr", "long_name": "annual fuel burn"})},
+        coords={"altitude": (np.arange(grid.shape[0]) + 0.5) * LEVEL_DEPTH,
+                "lat": 0.5 * (LAT_EDGES[1:] + LAT_EDGES[:-1]),
+                "lon": 0.5 * (LON_EDGES[1:] + LON_EDGES[:-1])})
+    ds["altitude"].attrs["units"] = "m"
+    ds.to_netcdf(path, encoding={"fuel_burn": {"zlib": True, "complevel": 4}})
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("data", type=Path, help="directory holding Emissions and GC_Output")
+    parser.add_argument("data", type=Path,
+                        help="directory holding Emissions, GC_Output and QAEI_Contrails")
+    parser.add_argument("--samples", type=int, default=400,
+                        help="Monte Carlo samples for the advanced run (default 400)")
     args = parser.parse_args()
     run_basic(args.data, Path("Results_Basic"))
+    run_advanced(args.data, Path("Results_Advanced"), args.samples)
 
 
 if __name__ == "__main__":
