@@ -65,7 +65,7 @@ def contrail_rows(con, distance_km):
         ("Annual contrail energy forcing", con.annual(distance_km, c.FLIGHTS_PER_YEAR), "J"),
         ("Flights with net warming contrail", 100 * con.warming, "%"),
         ("Flights with net cooling contrail", 100 * con.cooling, "%"),
-        ("Flights with no persistent contrail", 100 * (1 - con.warming - con.cooling), "%"),
+        ("Flights with zero net contrail forcing", 100 * (1 - con.warming - con.cooling), "%"),
     ]
     monthly = [(f"{month_abbr[month]} mean forcing per flight-km", value * 1e-9, "GJ/km")
                for month, value in enumerate(con.monthly_per_km, 1)]

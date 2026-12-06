@@ -30,8 +30,12 @@ def load_population(data_dir):
 
 def load_response(data_dir, name):
     """Read one GEOS-Chem annual mean and cast the arrays to float64."""
-    with np.load(Path(data_dir) / "GC_Output" / f"{name}_data_v2.npz") as z:
-        return {k: z[k].astype(np.float64) for k in z.files}
+    path = Path(data_dir) / "GC_Output" / f"{name}_data_v2.npz"
+    try:
+        with np.load(path) as z:
+            return {k: z[k].astype(np.float64) for k in z.files}
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(f"Missing {path}. Use the v2 GEOS-Chem files from the course archive.") from exc
 
 
 def nox_by_layer(path):

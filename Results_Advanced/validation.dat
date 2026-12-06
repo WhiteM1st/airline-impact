@@ -1,9 +1,11 @@
-case                                          fuel kt    NOx t nvPM e21
-basic (Breguet, L/D 20, eta 0.30, 11 km)       10.660    148.2     1.71
-advanced, nominal                              10.494    152.0     6.27
-advanced, no wind                              10.702    155.0     6.39
-advanced, no wind, no reserve beyond 5%        10.343    146.4     5.96
-advanced, no wind, basic OEW (50.1 t)          10.931    160.9     6.70
+case                                          fuel kt  cruise kt    NOx t nvPM e21
+basic (Breguet, L/D 20, eta 0.30, 11 km)       10.660     10.660    148.2     1.71
+advanced, nominal                              10.494      9.425    152.0     6.27
+advanced, no wind                              10.702      9.630    155.0     6.39
+advanced, symmetric winds (+/-15 m/s)          10.761      9.726    156.2     6.47
+advanced, basic OEW at nominal winds           10.727      9.686    157.9     6.58
+advanced, no wind, no reserve beyond 5%        10.343      9.253    146.4     5.96
+advanced, no wind, basic OEW (50.1 t)          10.931      9.886    160.9     6.70
 
 nvPM number EI on the nominal trajectory (fuel-weighted mean, 1/kg)
   BFFM2-style, data card values (basic)    1.718e+14

@@ -15,16 +15,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from main import fly_mission  # noqa: E402
 from qaei import constants as c  # noqa: E402
-from qaei.advanced import Inputs, fly_year  # noqa: E402
+from qaei.advanced import Inputs, fly_year, phase_summary  # noqa: E402
 from qaei.airline import AIRLINES, PW1100G  # noqa: E402
 from qaei.emissions import NOx_EI, nvPM_EI, nvPM_EI_MEEM  # noqa: E402
 from qaei.mission import isa  # noqa: E402
 from qaei.performance import FT, Profile, PSAircraft  # noqa: E402
 
 
-def totals(label, annual):
+def totals(label, annual, cruise):
     fuel, nox, nvpm = (float(np.squeeze(annual[key])) for key in ("fuel", "NOx", "nvPM_number"))
-    print(f"{label:<44} {fuel / 1e6:8.3f} {nox / 1e3:8.1f} {nvpm / 1e21:8.2f}")
+    print(f"{label:<44} {fuel / 1e6:8.3f} {cruise / 1e6:10.3f} "
+          f"{nox / 1e3:8.1f} {nvpm / 1e21:8.2f}")
+
+
+def cruise_fuel(legs, flights):
+    return sum(phase_summary(leg)["cruise"][1] for leg in legs.values()) * flights / len(legs)
 
 
 def print_time_step_check(airline, nominal):
@@ -47,23 +52,26 @@ def print_time_step_check(airline, nominal):
 def main():
     airline = AIRLINES["legacy"]
     n = c.FLIGHTS_PER_YEAR
-    print(f"{'case':<44} {'fuel kt':>8} {'NOx t':>8} {'nvPM e21':>8}")
+    print(f"{'case':<44} {'fuel kt':>8} {'cruise kt':>10} {'NOx t':>8} {'nvPM e21':>8}")
 
     f = fly_mission(airline)
-    totals("basic (Breguet, L/D 20, eta 0.30, 11 km)", {k: n * f[k] for k in ("fuel", "NOx", "nvPM_number")})
+    basic = {key: n * f[key] for key in ("fuel", "NOx", "nvPM_number")}
+    totals("basic (Breguet, L/D 20, eta 0.30, 11 km)", basic, basic["fuel"])
 
     legs, nominal = fly_year(airline, prof=Profile(dt=20))
-    totals("advanced, nominal", nominal)
+    totals("advanced, nominal", nominal, cruise_fuel(legs, n))
     cases = {
         "advanced, no wind": Inputs(wind_east=0.0, wind_west=0.0),
+        "advanced, symmetric winds (+/-15 m/s)": Inputs(wind_east=15.0, wind_west=15.0),
+        "advanced, basic OEW at nominal winds": Inputs(oew=50.1e3),
         "advanced, no wind, no reserve beyond 5%": Inputs(wind_east=0.0, wind_west=0.0,
                                                            reserve_minutes=0.0),
         "advanced, no wind, basic OEW (50.1 t)": Inputs(wind_east=0.0, wind_west=0.0,
                                                          oew=50.1e3),
     }
     for label, inputs in cases.items():
-        _, annual = fly_year(airline, inputs)
-        totals(label, annual)
+        case_legs, annual = fly_year(airline, inputs)
+        totals(label, annual, cruise_fuel(case_legs, n))
 
     # Keep the trajectory fixed while changing the nvPM calculation.
     print("\nnvPM number EI on the nominal trajectory (fuel-weighted mean, 1/kg)")
