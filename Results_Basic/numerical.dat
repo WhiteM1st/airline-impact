@@ -128,6 +128,12 @@ SAF: grid-cell ozone deaths                                =  1.334485e+00 death
 SAF: grid-cell PM2.5 deaths                                =  1.494647e+00 deaths/yr
 SAF: grid-cell minus mean-exposure deaths                  =  2.558985e-07 deaths/yr
 
+# Sensitivity of SAF economics to the NOx-related health gain
+SAF benefit from avoided NOx-related deaths                =  1.925187e+06 USD2024/yr
+SAF net benefit with no NOx-related health gain            = -8.501620e+06 USD2024/yr
+SAF net benefit with twice the NOx-related health gain     = -4.651246e+06 USD2024/yr
+Multiple of NOx-related health gain at break-even          =  4.415997e+00 times
+
 # Valuation sensitivity (basic mission, only VSL changed)
 Central value of a statistical life                        =  1.292925e+07 USD2024
 Higher value of a statistical life                         =  1.710000e+07 USD2024

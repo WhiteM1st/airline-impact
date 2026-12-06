@@ -34,17 +34,32 @@ def load_response(data_dir, name):
         return {k: z[k].astype(np.float64) for k in z.files}
 
 
-def nox_in_emissions_file(path):
-    """Integrate the gridded NOx flux over area and time, in kg per year as NO2.
-
-    This checks the course reference inventory of 28.1 Gg/yr.
-    """
+def nox_by_layer(path):
+    """Integrate the course NOx flux by layer, in kg NO2 per year."""
     with xr.open_dataset(path) as ds:
         flux = ds["nox"].values[0]                       # kg m-2 s-1, (lev, lat, lon)
         lat = ds["lat"].values
+        levels = ds["lev"].values
     edges = np.radians(np.append(lat - 0.5, lat[-1] + 0.5))
     area = c.R_EARTH ** 2 * np.radians(1.0) * np.diff(np.sin(edges))
-    return float((flux.sum(axis=0) * area[:, None]).sum() * c.SECONDS_PER_YEAR)
+    mass = (flux * area[:, None]).sum(axis=(1, 2)) * c.SECONDS_PER_YEAR
+    return dict(zip(levels.tolist(), mass.tolist()))
+
+
+def nox_in_emissions_file(path):
+    """Check the stated annual NOx inventory against the gridded file."""
+    return sum(nox_by_layer(path).values())
+
+
+def level_28_pressure_edges(surface_pressure=c.P_SL):
+    """Return the bottom and top pressures of GEOS-Chem layer 28, in Pa.
+
+    A and B are for edges 28 and 29 of the native GEOS vertical grid.
+    https://geos-chem.readthedocs.io/en/14.7.1/supplemental-guides/vertical-grids.html
+    """
+    bottom = 223.898e2 + 0.1136021 * surface_pressure
+    top = 224.363e2 + 0.06372006 * surface_pressure
+    return bottom, top
 
 
 class Response:

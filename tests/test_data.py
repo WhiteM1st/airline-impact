@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from qaei.composition import Response, nox_in_emissions_file
+from qaei.composition import Response, level_28_pressure_edges, nox_by_layer, nox_in_emissions_file
 from qaei.impact import gridded_mortality, o3_to_morts, pm25_to_morts
 
 DATA = Path(os.environ.get("QAEI_DATA", Path(__file__).resolve().parents[1] / "data"))
@@ -20,6 +20,13 @@ pytestmark = pytest.mark.skipif(not (DATA / "GC_Output").is_dir(), reason="no in
 def test_emissions_file_total():
     # The file integrates to 28.0 Gg/yr, within 1% of the stated 28.1.
     assert nox_in_emissions_file(DATA / "Emissions" / "ATLANTIC.nc") == pytest.approx(28.1e6, rel=0.01)
+
+
+def test_reference_nox_is_in_layer_28():
+    layers = nox_by_layer(DATA / "Emissions" / "ATLANTIC.nc")
+    assert [level for level, kg in layers.items() if kg > 0] == [28]
+    bottom, top = level_28_pressure_edges()
+    assert (bottom / 100, top / 100) == pytest.approx([339.0, 288.9], abs=0.1)
 
 
 def test_atlantic_response():

@@ -41,6 +41,8 @@ The model applies BFFM2 at each step. It calculates nvPM number and mass with ME
 
 The advanced airborne totals include climb and descent above 3,000 ft. LTO (landing and take-off cycle) fuel and NOx have their own output rows, and LTO fuel is included in the advanced fuel bill. The GEOS-Chem input puts its NOx into a layer at about 8.8 km, while most of the modelled cruise is at 10 to 11 km. The impact calculation scales the supplied response by total NOx and therefore carries that altitude difference as a limitation. The Monte Carlo varies emissions, response, health and valuation parameters and uses the same draw for both fuels.
 
+The advanced numerical file checks the inventory in `ATLANTIC.nc` by layer. It compares the modelled NOx release with the edges of layer 28 at standard sea-level pressure, using the [GEOS-Chem hybrid-grid coefficients](https://geos-chem.readthedocs.io/en/14.7.1/supplemental-guides/vertical-grids.html). The percentages describe where NOx is released. Estimating the response at those heights would require additional GEOS-Chem runs.
+
 A separate check in the advanced numerical file keeps each trajectory and fuel burn fixed and compares stepwise BFFM2 with one set of time-averaged conditions per leg, both for cruise and for all airborne phases above 3,000 ft.
 
 ## Fuel switch
@@ -48,6 +50,8 @@ A separate check in the advanced numerical file keeps each trajectory and fuel b
 The SAF scenario doubles the fuel price, removes sulphur, halves nvPM and reduces NOx by 5%. The main health and climate totals keep the course's pre-computed contrail forcing and use the scaled NOx response for air quality. The SAF comparison separately includes literature estimates for sulphate health effects (Kapadia et al., 2016), aerosol climate effects (Lee et al., 2021) and a contrail forcing sensitivity for halved initial ice crystal numbers (Burkhardt et al., 2018).
 
 The fuel price is USD 99 per barrel, the 2024 IATA average. The GBP results use 1.278 USD per GBP. Dividing the environmental benefit by the conventional fuel bill gives the SAF premium that would break even in each run. A negative threshold means SAF would need to sell at a discount. This comparison excludes any additional life-cycle carbon saving.
+
+The numerical files also vary the benefit of avoided NOx-related deaths. The break-even multiple holds climate, sulphate health effects and the fuel bill fixed.
 
 ## Source files
 

@@ -4,9 +4,10 @@ import numpy as np
 import pytest
 
 from qaei import constants as c
-from qaei.advanced import compare_nox_resolution, grid_3d, lto_split
+from qaei.advanced import compare_nox_resolution, grid_3d, lto_split, nox_vertical_summary
 from qaei.airline import AIRLINES, PW1100G, PW1100G_LOSS_CORRECTED
-from qaei.assessment import compare_saf
+from qaei.assessment import compare_saf, saf_health_sensitivity_rows
+from qaei.composition import level_28_pressure_edges
 from qaei.emissions import NOx_EI, nvPM_EI_MEEM
 from qaei.mission import isa, speed_of_sound
 from qaei.performance import CLIMB, CRUISE, DONE, FT, KT, PSAircraft, flight_levels, mach_from_cas, plan_flight
@@ -82,6 +83,14 @@ def test_nox_resolution_uses_the_same_cruise_segments_and_fuel():
     assert airborne["NOx"] == pytest.approx(365 * 0.37)
 
 
+def test_nox_layer_comparison_weights_by_emitted_mass():
+    leg = {"alt": np.array([[3000.0, 8500.0, 10000.0, 0.0]]),
+           "em": {"NOx": np.array([[1.0, 1.0, 8.0, 0.0]])}}
+    height, fractions = nox_vertical_summary({"out": leg}, *level_28_pressure_edges())
+    assert height == pytest.approx(9150.0)
+    assert fractions == pytest.approx([0.1, 0.1, 0.8])
+
+
 def test_lto_fuel_matches_databank():
     # ICAO databank: 374.9 kg of fuel per engine per LTO cycle
     fuel, _, _ = lto_split(PW1100G, 1)
@@ -115,3 +124,10 @@ def test_saf_comparison_arithmetic():
     assert d["net"] == pytest.approx(4.5 - 10.0)
     assert d["breakeven_premium"] == pytest.approx(4.5 / 10.0)
     assert d["breakeven_lca"] == pytest.approx(5.5 / 50.0)
+
+
+def test_saf_health_stress_test_holds_other_benefits_fixed():
+    rows = saf_health_sensitivity_rows({"usd_air_quality": 100.0}, {"usd_air_quality": 80.0},
+                                       {"net": -55.0})
+    _, zero_health, twice_health, break_even = (value for _, value, _ in rows)
+    assert (zero_health, twice_health, break_even) == pytest.approx((-75.0, -35.0, 3.75))

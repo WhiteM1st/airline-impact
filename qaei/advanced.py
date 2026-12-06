@@ -12,6 +12,7 @@ from . import constants as c
 from .airline import PW1100G, PW1100G_LOSS_CORRECTED, engine_arrays
 from .emissions import NOx_EI, calc_LTO, fixed_emissions, nvPM_EI_MEEM
 from .gridding import LEVEL_DEPTH, track_points
+from .mission import isa
 from .performance import CRUISE, PSAircraft, Profile, plan_flight
 
 MINUTES = 60.0
@@ -146,6 +147,19 @@ def phase_summary(leg_dict, sample=0):
         out[name] = (leg["dt"][sample][sel].sum(), em["fuel"][sample][sel].sum(),
                      em["NOx"][sample][sel].sum())
     return out
+
+
+def nox_vertical_summary(legs, bottom_pressure, top_pressure):
+    """Return mean NOx release altitude and NOx fractions below, in and above a layer."""
+    altitude = np.concatenate([item["alt"][0] for item in legs.values()])
+    nox = np.concatenate([item["em"]["NOx"][0] for item in legs.values()])
+    _, pressure = isa(altitude)
+    below = pressure > bottom_pressure
+    above = pressure < top_pressure
+    within = ~(below | above)
+    total_nox = nox.sum()
+    fractions = [nox[band].sum() / total_nox for band in (below, within, above)]
+    return np.average(altitude, weights=nox), fractions
 
 
 def compare_nox_resolution(legs, airline, *, cruise_only=False):

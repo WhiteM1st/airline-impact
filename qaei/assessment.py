@@ -75,6 +75,21 @@ def compare_saf(bau, saf, contrail_factor, fuel_kg, fuel_price=c.JET_FUEL_USD_PE
     return d
 
 
+def saf_health_sensitivity_rows(bau, saf, delta):
+    """Stress-test the benefit of avoided NOx-related deaths alone."""
+    health_benefit = bau["usd_air_quality"] - saf["usd_air_quality"]
+    rows = [
+        ("SAF benefit from avoided NOx-related deaths", health_benefit, "USD2024/yr"),
+        ("SAF net benefit with no NOx-related health gain", delta["net"] - health_benefit, "USD2024/yr"),
+        ("SAF net benefit with twice the NOx-related health gain",
+         delta["net"] + health_benefit, "USD2024/yr"),
+    ]
+    if health_benefit > 0:
+        rows.append(("Multiple of NOx-related health gain at break-even",
+                     1.0 - delta["net"] / health_benefit, "times"))
+    return rows
+
+
 def result_rows(prefix, annual, res, seats, distance_km, flights):
     """Format the same annual quantities for basic and advanced output."""
     ask = available_seat_km(seats, distance_km, flights)

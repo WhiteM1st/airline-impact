@@ -108,6 +108,15 @@ Annual cruise-only NOx, per-leg mean state (NO2 basis)     =  1.298425e+05 kg
 Annual airborne NOx, stepwise (NO2 basis)                  =  1.519875e+05 kg
 Annual airborne NOx, per-leg mean state (NO2 basis)        =  1.447437e+05 kg
 
+# NOx release height compared with the GEOS-Chem reference input
+Reference NOx at GEOS-Chem layer 28                        =  2.800000e+07 kg/yr
+Reference NOx layer 28 bottom pressure at ISA sea level    =  3.390053e+02 hPa
+Reference NOx layer 28 top pressure at ISA sea level       =  2.889274e+02 hPa
+NOx-weighted mean altitude above 3000 ft                   =  9.743364e+00 km
+Modelled airborne NOx below layer 28                       =  1.090915e+01 %
+Modelled airborne NOx within layer 28                      =  1.868675e+00 %
+Modelled airborne NOx above layer 28                       =  8.722217e+01 %
+
 # Contrails (pre-computed pyContrails runs, 2019 weather)
 Mean contrail energy forcing per flight-km                 = -1.290884e+09 J/km
 Annual contrail energy forcing                             = -4.937520e+15 J
@@ -204,6 +213,12 @@ BAU: grid-cell minus mean-exposure deaths                  =  2.981186e-07 death
 SAF: grid-cell ozone deaths                                =  1.368352e+00 deaths/yr
 SAF: grid-cell PM2.5 deaths                                =  1.532579e+00 deaths/yr
 SAF: grid-cell minus mean-exposure deaths                  =  2.690520e-07 deaths/yr
+
+# Sensitivity of SAF economics to the NOx-related health gain (airborne)
+SAF benefit from avoided NOx-related deaths                =  1.974045e+06 USD2024/yr
+SAF net benefit with no NOx-related health gain            = -8.784540e+06 USD2024/yr
+SAF net benefit with twice the NOx-related health gain     = -4.836449e+06 USD2024/yr
+Multiple of NOx-related health gain at break-even          =  4.450019e+00 times
 
 # Monte Carlo uncertainty (400 samples): mean, 5th, 50th, 95th percentiles
 Annual fuel burn above 3000 ft (mean)                      =  1.054468e+07 kg

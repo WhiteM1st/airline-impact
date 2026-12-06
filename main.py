@@ -17,11 +17,11 @@ import numpy as np
 
 from qaei import constants as c
 from qaei.advanced import (GROUPS, Inputs, annual_fuel_grid, compare_nox_resolution,
-                           fly_year, phase_summary, sample_inputs)
+                           fly_year, nox_vertical_summary, phase_summary, sample_inputs)
 from qaei.airline import AIRLINES
-from qaei.assessment import (Contrails, compare_saf, result_rows, saf_emissions, saf_rows,
-                             scenario, write_numerical)
-from qaei.composition import Response, nox_in_emissions_file
+from qaei.assessment import (Contrails, compare_saf, result_rows, saf_emissions,
+                             saf_health_sensitivity_rows, saf_rows, scenario, write_numerical)
+from qaei.composition import Response, level_28_pressure_edges, nox_by_layer, nox_in_emissions_file
 from qaei.emissions import cruise_emissions, fixed_emissions
 from qaei.gridding import calc_area, grid_mission
 from qaei.impact import gridded_mortality
@@ -88,6 +88,26 @@ def gridded_mortality_rows(response, cases):
     return rows
 
 
+def nox_height_rows(legs, path):
+    layer_mass = {level: mass for level, mass in nox_by_layer(path).items() if mass > 0}
+    rows = [(f"Reference NOx at GEOS-Chem layer {level}", mass, "kg/yr")
+            for level, mass in layer_mass.items()]
+    if set(layer_mass) != {28}:
+        return rows
+
+    bottom, top = level_28_pressure_edges()
+    height, (below, within, above) = nox_vertical_summary(legs, bottom, top)
+    rows += [
+        ("Reference NOx layer 28 bottom pressure at ISA sea level", bottom / 100, "hPa"),
+        ("Reference NOx layer 28 top pressure at ISA sea level", top / 100, "hPa"),
+        ("NOx-weighted mean altitude above 3000 ft", height / 1000, "km"),
+        ("Modelled airborne NOx below layer 28", 100 * below, "%"),
+        ("Modelled airborne NOx within layer 28", 100 * within, "%"),
+        ("Modelled airborne NOx above layer 28", 100 * above, "%"),
+    ]
+    return rows
+
+
 def maps(out_dir, response, nox, fuel_density):
     plot_fuelburn(fuel_density, out_dir / "Fuelburn.png")
     plot_cubed_sphere(response.grid, response.surface_ozone(nox) * 1e12, out_dir / "Ozone.png",
@@ -145,6 +165,8 @@ def run_basic(data_dir, out_dir):
         ("Health sensitivity, apply risk before averaging C48 cells",
          gridded_mortality_rows(response, [("BAU", annual["NOx"], bau),
                                           ("SAF", saf_annual["NOx"], saf)])),
+        ("Sensitivity of SAF economics to the NOx-related health gain",
+         saf_health_sensitivity_rows(bau, saf, delta)),
         ("Valuation sensitivity (basic mission, only VSL changed)", [
             ("Central value of a statistical life", c.VSL_USD, "USD2024"),
             ("Higher value of a statistical life", high_vsl["vsl"], "USD2024"),
@@ -227,6 +249,8 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
         ("Business as usual (conventional jet fuel), airborne above 3000 ft",
          result_rows("", annual, bau, seats, distance_km, n)),
         ("NOx resolution check on the same BAU trajectory", diagnostic_rows),
+        ("NOx release height compared with the GEOS-Chem reference input",
+         nox_height_rows(legs, data_dir / "Emissions" / f"{airline.data_name}.nc")),
         ("Contrails (pre-computed pyContrails runs, 2019 weather)",
          contrail_rows(con, distance_km)),
         ("SAF scenario: sulphur-free, 50% fewer particles, 5% less NOx, twice the fuel price",
@@ -236,6 +260,8 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
         ("Health sensitivity, apply risk before averaging C48 cells (airborne)",
          gridded_mortality_rows(response, [("BAU", annual["NOx"], bau),
                                           ("SAF", saf_annual["NOx"], saf)])),
+        ("Sensitivity of SAF economics to the NOx-related health gain (airborne)",
+         saf_health_sensitivity_rows(bau, saf, delta)),
         (f"Monte Carlo uncertainty ({n_samples} samples): mean, 5th, 50th, 95th percentiles",
          mc_rows),
     ]
