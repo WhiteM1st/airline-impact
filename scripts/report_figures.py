@@ -11,6 +11,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 from matplotlib.collections import PolyCollection
+from matplotlib.ticker import NullFormatter
 import numpy as np
 import xarray as xr
 
@@ -51,8 +52,12 @@ def profile_figure(airline, results, output):
     map_ax.set_extent((-80, 10, 30, 65))
     map_ax.coastlines(linewidth=0.45)
     map_ax.set_title('(b) Annual fuel burn', loc='left')
-    fig.colorbar(mesh, ax=map_ax, orientation='horizontal', shrink=0.85, label='kg km$^{-2}$')
-    fig.savefig(output, dpi=240)
+    scale_ax = map_ax.inset_axes([0.0, -0.19, 1.0, 0.075])
+    ticks = [value for value in (2, 5, 10, 20) if density.min() <= value <= density.max()]
+    scale = fig.colorbar(mesh, cax=scale_ax, orientation='horizontal', label='kg km$^{-2}$',
+                         ticks=ticks, format='%g')
+    scale.ax.xaxis.set_minor_formatter(NullFormatter())
+    fig.savefig(output, dpi=240, bbox_inches='tight', pad_inches=0.07)
     plt.close(fig)
 
 
@@ -62,11 +67,10 @@ def composition_figure(data, airline, output):
     polys = cell_polygons(response.grid['lon_b'], response.grid['lat_b'])
     fig, axes = plt.subplots(1, 2, figsize=(9.0, 2.55), layout='constrained',
                              subplot_kw={'projection': ccrs.PlateCarree()})
-    fields = [('(a) Surface ozone', response.surface_ozone(nox)*1e12, 'pptv'),
-              ('(b) Surface PM₂.₅', response.surface_pm(nox)*1e3, 'ng m$^{-3}$')]
-    for ax, (title, field, units) in zip(axes, fields):
+    fields = [('(a) Surface ozone', response.surface_ozone(nox)*1e12, 'pptv', 0.20, '%.1f'),
+              ('(b) Surface PM₂.₅', response.surface_pm(nox)*1e3, 'ng m$^{-3}$', 0.04, '%.2f')]
+    for ax, (title, field, units, vmax, tick_format) in zip(axes, fields):
         values = field.ravel()
-        vmax = np.max(np.abs(values))
         for shift in (-360.0, 0.0, 360.0):
             collection = PolyCollection(polys + np.array([shift, 0.0]), array=values,
                                         cmap='RdBu_r', edgecolors='face', linewidth=0.2)
@@ -76,7 +80,8 @@ def composition_figure(data, airline, output):
         ax.coastlines(linewidth=0.45)
         ax.set_title(title, loc='left')
         fig.colorbar(collection, ax=ax, orientation='horizontal', label=units,
-                     ticks=np.linspace(-vmax, vmax, 5), format='%.3g')
+                     shrink=0.82, ticks=np.linspace(-vmax, vmax, 5), format=tick_format,
+                     extend='both' if np.max(np.abs(values)) > vmax else 'neither')
     fig.savefig(output, dpi=240)
     plt.close(fig)
 

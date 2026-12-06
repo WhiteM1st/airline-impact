@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from pycontrails import __version__ as pycontrails_version
+from pycontrails.models.ps_model.ps_model import PSFlight
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -19,9 +21,7 @@ from qaei.advanced import Inputs, fly_year, phase_summary  # noqa: E402
 from qaei.airline import AIRLINES, PW1100G  # noqa: E402
 from qaei.emissions import NOx_EI, nvPM_EI, nvPM_EI_MEEM  # noqa: E402
 from qaei.mission import isa  # noqa: E402
-from qaei.performance import FT, Profile, PSAircraft  # noqa: E402
-from pycontrails import Flight  # noqa: E402
-from pycontrails.models.ps_model.ps_model import PSFlight  # noqa: E402
+from qaei.performance import FT, Profile, PSAircraft, Q_FUEL_PS  # noqa: E402
 
 
 def totals(label, annual, cruise):
@@ -51,9 +51,10 @@ def print_time_step_check(airline, nominal):
           f"NOx {change[1]:.3f}%, nvPM {change[2]:.3f}%")
 
 
-def compare_reference(legs, airline):
+def compare_reference(legs, airline, aircraft):
     """Check PSFlight on the same ISA trajectory, speed and mass history."""
-    print("\nPSFlight reference and mission feasibility")
+    print(f"\nPSFlight reference (pycontrails {pycontrails_version}, deterioration {aircraft.edf:.1%})")
+    reference_model = PSFlight()
     cruise_distance = 0.0
     for name, data in legs.items():
         leg = data["leg"]
@@ -61,21 +62,22 @@ def compare_reference(legs, airline):
         dt = leg["dt"][0, use]
         starts = np.r_[0.0, np.cumsum(dt[:-1])]
         time = np.datetime64("2019-01-15T09:00:00") + (starts * 1000).astype("timedelta64[ms]")
-        flight = Flight(data={"longitude": data["lon"][0, use], "latitude": data["lat"][0, use],
-                              "altitude": leg["h"][0, use], "time": time,
-                              "aircraft_mass": leg["mass"][0, use],
-                              "true_airspeed": leg["tas"][0, use], "air_temperature": leg["T"][0, use]},
-                        attrs={"aircraft_type": "A21N", "flight_id": name,
-                               "engine_deterioration_factor": 0.0})
-        ps = PSFlight().eval(flight)
-        reference = ps["fuel_flow"]
+        # eval() can recover the supplied integrator's fuel flow from mass differences.
+        # Calling the performance calculation directly makes PSFlight compute its own flow.
+        reference = reference_model.calculate_aircraft_performance(
+            aircraft_type="A21N", altitude_ft=leg["h"][0, use] / FT, time=time,
+            aircraft_mass=leg["mass"][0, use], true_airspeed=leg["tas"][0, use],
+            air_temperature=leg["T"][0, use], engine_efficiency=None, fuel_flow=None,
+            thrust=None, q_fuel=Q_FUEL_PS, correct_fuel_flow=True,
+            engine_deterioration_factor=aircraft.edf,
+        ).fuel_flow
         valid = np.isfinite(reference)
         custom = np.sum(leg["ff"][0, use][valid] * dt[valid])
         benchmark = np.sum(reference[valid] * dt[valid])
         selected_phase = leg["phase"][0, use]
         step = np.diff(np.r_[leg["s"][0, use], leg["final_s"][0]])
         cruise_distance += step[selected_phase == 1].sum()
-        zero_fuel = PSAircraft().p.amass_oew + airline.aircraft.seats * airline.load_factor * c.PAX_MASS
+        zero_fuel = aircraft.p.amass_oew + airline.aircraft.seats * airline.load_factor * c.PAX_MASS
         mass = leg["start_mass"][0]
         print(f"  {name}: PSFlight {benchmark/1000:.3f} t, integrator {custom/1000:.3f} t "
               f"({100*(custom/benchmark-1):+.2f}%, {valid.sum()}/{valid.size} steps)")
@@ -92,7 +94,8 @@ def main():
     basic = {key: n * f[key] for key in ("fuel", "NOx", "nvPM_number")}
     totals("basic (Breguet, L/D 20, eta 0.30, 11 km)", basic, basic["fuel"])
 
-    legs, nominal = fly_year(airline, prof=Profile(dt=20))
+    ac = PSAircraft()
+    legs, nominal = fly_year(airline, ac=ac, prof=Profile(dt=20))
     totals("advanced, nominal", nominal, cruise_fuel(legs, n))
     cases = {
         "advanced, basic OEW, calm, 5% contingency": Inputs(wind_east=0.0, wind_west=0.0,
@@ -136,7 +139,6 @@ def main():
         print(f"  {lo / 1e3:4.1f}-{hi / 1e3:4.1f} km  {100 * fuel[sel].sum() / fuel.sum():5.1f} %")
 
     # Evaluate L/D and efficiency at a representative cruise point.
-    ac = PSAircraft()
     T, p = isa(np.array([35000 * FT]))
     cl, cd = ac.drag(np.array([75e3]), np.array([0.78]), T, p, 0.0)
     ff, _ = ac.fuel_flow(np.array([75e3]), np.array([0.78]), T, p, np.zeros(1), np.zeros(1),
@@ -147,7 +149,7 @@ def main():
     print(f"basic NOx EI at 11 km: {f['EI_NOx']:.2f} g/kg; BFFM2 at FL350 with the same fuel flow: "
           f"{float(NOx_EI(PW1100G, 0.78, T[0], p[0], f['fuel_flow_per_engine'])):.2f} g/kg")
     print_time_step_check(airline, nominal)
-    compare_reference(legs, airline)
+    compare_reference(legs, airline, ac)
 
 
 if __name__ == "__main__":

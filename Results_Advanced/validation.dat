@@ -29,9 +29,9 @@ step (s)    fuel (kt)      NOx (t)    nvPM (1e21)
       40      10.4957     152.0432         6.2696
 Maximum change from 20 s: fuel 0.030%, NOx 0.046%, nvPM 0.015%
 
-PSFlight reference and mission feasibility
-  out: PSFlight 15.329 t, integrator 15.329 t (+0.00%, 1197/1198 steps)
+PSFlight reference (pycontrails 0.66.1, deterioration 2.5%)
+  out: PSFlight 15.326 t, integrator 15.329 t (+0.02%, 1197/1198 steps)
   out: 3,000-ft mass 83.94 t, fuel carried 18.97 t
-  back: PSFlight 13.416 t, integrator 13.416 t (+0.00%, 1053/1054 steps)
+  back: PSFlight 13.407 t, integrator 13.416 t (+0.07%, 1053/1054 steps)
   back: 3,000-ft mass 81.95 t, fuel carried 16.99 t
   Average modelled cruise distance 4840.2 km/leg
