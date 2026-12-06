@@ -17,9 +17,9 @@ The coursework's conda command sets up the runtime.
 
 The archived run used pycontrails 0.66.1. Cartopy may fetch its coastlines on the first run. With the default 400 Monte Carlo samples the model takes about a minute on the machine used for the report. Set `--samples N` to change the sample count.
 
-Both output directories, `Results_Basic/` and `Results_Advanced/`, contain `numerical.dat` and maps of fuel burn, surface ozone and surface PM2.5. `Results_Advanced/` also contains the flight profile, Monte Carlo plots and the NetCDF fuel grid.
+Both output directories, `Results_Basic/` and `Results_Advanced/`, contain `numerical.dat` and maps of fuel burn, surface ozone and surface PM2.5. The advanced numerical file gives the cruise-only and above-3,000-ft BAU estimates separately. The advanced maps and NetCDF fuel grid cover the airborne mission, as do the flight profile and Monte Carlo plots.
 
-Run the checks with `python -m pytest` after installing pytest in the environment. The data tests look in `./data` or at the directory set in `QAEI_DATA`. Run `python scripts/compare_methods.py` to see how the advanced model responds when individual flight or emissions assumptions change.
+Run the checks with `python -m pytest` after installing pytest in the environment. The data tests look in `./data` or at the directory set in `QAEI_DATA`. Run `python scripts/compare_methods.py` to repeat the one-at-a-time checks, the three nvPM comparisons on the same trajectory, and the 10, 20 and 40 s integration check. The archived run is in `Results_Advanced/validation.dat`.
 
 ## Basic method
 
@@ -27,7 +27,9 @@ The basic calculation treats each leg as still-air cruise at 11 km. It uses the 
 
 For air quality, it subtracts the GEOS-Chem baseline from the ATLANTIC run and scales the response by the airline's annual NOx divided by 28.1 Gg. The emissions file integrates to 28.0 Gg, close to the stated reference. The course's 2015 C48 population weights the surface changes before the Tutorial 4 health functions are applied.
 
-The contrail calculation uses the mean forcing per kilometre from the supplied runs in both directions. The runs use one departure time, so the estimate inherits that restriction. CO2 and NOx are converted to CO2e alongside contrails, using a GWP100 of 34.7 per kg of NOx on an NO2 mass basis. The central valuation uses USD 17.1 million per statistical life and USD 226 per tonne of CO2e, both in 2024 dollars.
+The contrail calculation uses the mean forcing per kilometre from the supplied runs in both directions. The annual mean weights each simulated day equally. The numerical files also give monthly means, in GJ per flight-kilometre, for the supplied departure time. CO2 and NOx are converted to CO2e alongside contrails, using a GWP100 of 34.7 per kg of NOx on an NO2 mass basis.
+
+The central valuation uses USD 12.93 million per statistical life and USD 226 per tonne of CO2e, both in 2024 dollars. The VSL scales the [US EPA's 2006 value of USD 7.4 million](https://www.epa.gov/environmental-economics/mortality-risk-valuation) by the [real US GDP per capita](https://fred.stlouisfed.org/series/A939RX0Q048SBEA) ratio `(68788.5 / 54993.5)^0.7` and the [GDP deflator](https://fred.stlouisfed.org/series/A191RD3A086NBEA) ratio `125.587 / 84.071`. The real GDP figures are annual averages of the quarterly series. The basic numerical file also reports a one-at-a-time sensitivity using USD 17.1 million.
 
 ## Advanced emissions (Set 1)
 
@@ -37,7 +39,7 @@ The model applies BFFM2 at each step. It calculates nvPM number and mass with ME
 
 The advanced airborne totals include climb and descent above 3,000 ft. LTO (landing and take-off cycle) fuel and NOx have their own output rows, and LTO fuel is included in the advanced fuel bill. The GEOS-Chem input puts its NOx into a layer at about 8.8 km, while most of the modelled cruise is at 10 to 11 km. The impact calculation scales the supplied response by total NOx and therefore carries that altitude difference as a limitation. The Monte Carlo varies emissions, response, health and valuation parameters and uses the same draw for both fuels.
 
-The advanced numerical output also gives cruise-only totals. A separate check keeps each trajectory and fuel burn fixed and compares stepwise BFFM2 with one set of time-averaged conditions per leg, both for cruise and for all airborne phases above 3,000 ft.
+A separate check in the advanced numerical file keeps each trajectory and fuel burn fixed and compares stepwise BFFM2 with one set of time-averaged conditions per leg, both for cruise and for all airborne phases above 3,000 ft.
 
 ## Fuel switch
 

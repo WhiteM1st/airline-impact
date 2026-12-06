@@ -48,14 +48,13 @@ def forms_and_persists(T, p, rhi, eta):
     return sac_margin(T, p, rhi, eta) < 0.0, rhi > 1.0
 
 
-def load_contrail_ef(folder, data_name):
-    """Read the daily forcing (J per flight) and simulated route length (km)."""
-    ef = []
+def load_monthly_contrail_ef(folder, data_name):
+    """Read daily forcing per flight-kilometre (J/km), grouped by month."""
+    monthly = []
     for month in range(1, 13):
         with np.load(Path(folder) / f"{data_name}_{month:02d}.npz") as z:
-            ef.append(z["ef"])
-            distance = float(z["distance_in_km"])
-    return np.concatenate(ef), distance
+            monthly.append(z["ef"] / float(z["distance_in_km"]))
+    return monthly
 
 
 def annual_energy_forcing(ef, data_distance, distance, flights):

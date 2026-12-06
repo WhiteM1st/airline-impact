@@ -1,7 +1,7 @@
 """Compare how individual modelling choices affect fuel and emissions.
 
-Run the advanced mission with one assumption changed at a time and
-print annual fuel, NOx and nvPM for the report comparison.
+Compare annual fuel, NOx and nvPM as the mission assumptions change.
+Check the integration time step and the effect of nvPM sampling losses.
 
     python scripts/compare_methods.py
 """
@@ -19,12 +19,29 @@ from qaei.advanced import Inputs, fly_year  # noqa: E402
 from qaei.airline import AIRLINES, PW1100G  # noqa: E402
 from qaei.emissions import NOx_EI, nvPM_EI, nvPM_EI_MEEM  # noqa: E402
 from qaei.mission import isa  # noqa: E402
-from qaei.performance import FT, PSAircraft  # noqa: E402
+from qaei.performance import FT, Profile, PSAircraft  # noqa: E402
 
 
 def totals(label, annual):
-    print(f"{label:<44} {annual['fuel'] / 1e6:8.3f} {annual['NOx'] / 1e3:8.1f} "
-          f"{annual['nvPM_number'] / 1e21:8.2f}")
+    fuel, nox, nvpm = (float(np.squeeze(annual[key])) for key in ("fuel", "NOx", "nvPM_number"))
+    print(f"{label:<44} {fuel / 1e6:8.3f} {nox / 1e3:8.1f} {nvpm / 1e21:8.2f}")
+
+
+def print_time_step_check(airline, nominal):
+    """Repeat the same mission at coarser and finer integration steps."""
+    print("\nTime-step check, nominal airborne mission above 3,000 ft")
+    print(f"{'step (s)':>8} {'fuel (kt)':>12} {'NOx (t)':>12} {'nvPM (1e21)':>14}")
+    tests = {20: nominal}
+    for step in (10, 40):
+        _, tests[step] = fly_year(airline, prof=Profile(dt=step))
+    keys = ("fuel", "NOx", "nvPM_number")
+    for step, annual in sorted(tests.items()):
+        fuel, nox, nvpm = (float(np.squeeze(annual[key])) for key in keys)
+        print(f"{step:8d} {fuel / 1e6:12.4f} {nox / 1e3:12.4f} {nvpm / 1e21:14.4f}")
+    change = [max(abs(float(np.squeeze(annual[key] / nominal[key])) - 1)
+                  for annual in tests.values()) * 100 for key in keys]
+    print(f"Maximum change from 20 s: fuel {change[0]:.3f}%, "
+          f"NOx {change[1]:.3f}%, nvPM {change[2]:.3f}%")
 
 
 def main():
@@ -35,22 +52,20 @@ def main():
     f = fly_mission(airline)
     totals("basic (Breguet, L/D 20, eta 0.30, 11 km)", {k: n * f[k] for k in ("fuel", "NOx", "nvPM_number")})
 
+    legs, nominal = fly_year(airline, prof=Profile(dt=20))
+    totals("advanced, nominal", nominal)
     cases = {
-        "advanced, nominal": Inputs(),
         "advanced, no wind": Inputs(wind_east=0.0, wind_west=0.0),
         "advanced, no wind, no reserve beyond 5%": Inputs(wind_east=0.0, wind_west=0.0,
                                                            reserve_minutes=0.0),
         "advanced, no wind, basic OEW (50.1 t)": Inputs(wind_east=0.0, wind_west=0.0,
                                                          oew=50.1e3),
     }
-    runs = {}
     for label, inputs in cases.items():
-        legs, annual = fly_year(airline, inputs)
-        runs[label] = legs
-        totals(label, {k: float(np.squeeze(v)) for k, v in annual.items()})
+        _, annual = fly_year(airline, inputs)
+        totals(label, annual)
 
     # Keep the trajectory fixed while changing the nvPM calculation.
-    legs = runs["advanced, nominal"]
     print("\nnvPM number EI on the nominal trajectory (fuel-weighted mean, 1/kg)")
     for name, fn in [
         ("BFFM2-style, data card values (basic)", lambda m, T, p, ff: nvPM_EI(PW1100G, m, T, p, ff)[1]),
@@ -90,6 +105,7 @@ def main():
     print(f"\nPS at FL350, M0.78, 75 t: L/D = {(cl / cd)[0]:.2f}, overall efficiency = {eta[0]:.3f}")
     print(f"basic NOx EI at 11 km: {f['EI_NOx']:.2f} g/kg; BFFM2 at FL350 with the same fuel flow: "
           f"{float(NOx_EI(PW1100G, 0.78, T[0], p[0], f['fuel_flow_per_engine'])):.2f} g/kg")
+    print_time_step_check(airline, nominal)
 
 
 if __name__ == "__main__":

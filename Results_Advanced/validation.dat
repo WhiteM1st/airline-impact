@@ -1,0 +1,28 @@
+case                                          fuel kt    NOx t nvPM e21
+basic (Breguet, L/D 20, eta 0.30, 11 km)       10.660    148.2     1.71
+advanced, nominal                              10.494    152.0     6.27
+advanced, no wind                              10.702    155.0     6.39
+advanced, no wind, no reserve beyond 5%        10.343    146.4     5.96
+advanced, no wind, basic OEW (50.1 t)          10.931    160.9     6.70
+
+nvPM number EI on the nominal trajectory (fuel-weighted mean, 1/kg)
+  BFFM2-style, data card values (basic)    1.718e+14
+  MEEM, data card (not loss corrected)     1.396e+14
+  MEEM, loss corrected (advanced)          5.974e+14
+
+Share of annual fuel by altitude band (nominal)
+   0.0- 8.0 km    7.2 %
+   8.0-10.0 km    2.6 %
+  10.0-10.5 km   61.4 %
+  10.5-11.0 km   28.8 %
+  11.0-13.0 km    0.0 %
+
+PS at FL350, M0.78, 75 t: L/D = 18.75, overall efficiency = 0.337
+basic NOx EI at 11 km: 13.90 g/kg; BFFM2 at FL350 with the same fuel flow: 13.92 g/kg
+
+Time-step check, nominal airborne mission above 3,000 ft
+step (s)    fuel (kt)      NOx (t)    nvPM (1e21)
+      10      10.4912     151.9174         6.2685
+      20      10.4943     151.9875         6.2695
+      40      10.4957     152.0432         6.2696
+Maximum change from 20 s: fuel 0.030%, NOx 0.046%, nvPM 0.015%

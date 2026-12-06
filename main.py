@@ -10,6 +10,7 @@ assessment with advanced emissions in Results_Advanced/.
 """
 
 import argparse
+from calendar import month_abbr
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,7 @@ from qaei.airline import AIRLINES
 from qaei.assessment import (Contrails, compare_saf, result_rows, saf_emissions, saf_rows,
                              scenario, write_numerical)
 from qaei.composition import Response, nox_in_emissions_file
-from qaei.emissions import cruise_emissions
+from qaei.emissions import cruise_emissions, fixed_emissions
 from qaei.gridding import calc_area, grid_mission
 from qaei.mission import (breguet_constant, cruise_fuel, cruise_mission,
                           end_of_cruise_mass, isa)
@@ -57,14 +58,17 @@ def annual_fuel_map(airline, flight):
     return annual / (calc_area() * 1e-6)
 
 
-def contrail_rows(con, distance_km, res):
-    return [
+def contrail_rows(con, distance_km):
+    annual = [
         ("Mean contrail energy forcing per flight-km", con.per_km, "J/km"),
         ("Annual contrail energy forcing", con.annual(distance_km, c.FLIGHTS_PER_YEAR), "J"),
         ("Flights with net warming contrail", 100 * con.warming, "%"),
         ("Flights with net cooling contrail", 100 * con.cooling, "%"),
         ("Flights with no persistent contrail", 100 * (1 - con.warming - con.cooling), "%"),
     ]
+    monthly = [(f"{month_abbr[month]} mean forcing per flight-km", value * 1e-9, "GJ/km")
+               for month, value in enumerate(con.monthly_per_km, 1)]
+    return annual + monthly
 
 
 def maps(out_dir, response, nox, fuel_density):
@@ -92,8 +96,13 @@ def run_basic(data_dir, out_dir):
 
     bau = scenario(annual, sens, ef_year, annual["fuel"])
     saf_annual = saf_emissions(annual)
-    saf = scenario(saf_annual, sens, ef_year, annual["fuel"])
+    saf_price = c.JET_FUEL_USD_PER_KG * c.SAF_PRICE_FACTOR
+    saf = scenario(saf_annual, sens, ef_year, annual["fuel"], fuel_price=saf_price)
     delta = compare_saf(bau, saf, c.SAF_CONTRAIL_FACTOR, annual["fuel"])
+    high_vsl = {"vsl": 17.1e6}
+    high_bau = scenario(annual, sens, ef_year, annual["fuel"], p=high_vsl)
+    high_saf = scenario(saf_annual, sens, ef_year, annual["fuel"], p=high_vsl, fuel_price=saf_price)
+    high_delta = compare_saf(high_bau, high_saf, c.SAF_CONTRAIL_FACTOR, annual["fuel"])
 
     file_nox = nox_in_emissions_file(data_dir / "Emissions" / f"{airline.data_name}.nc")
     sections = [
@@ -112,10 +121,16 @@ def run_basic(data_dir, out_dir):
         ("Business as usual (conventional jet fuel)",
          result_rows("", annual, bau, seats, distance_km, n)),
         ("Contrails (pre-computed pyContrails runs, 2019 weather)",
-         contrail_rows(con, distance_km, bau)),
+         contrail_rows(con, distance_km)),
         ("SAF scenario: sulphur-free, 50% fewer particles, 5% less NOx, twice the fuel price",
          result_rows("SAF: ", saf_annual, saf, seats, distance_km, n)),
         ("SAF versus business as usual", saf_rows(delta)),
+        ("Valuation sensitivity (basic mission, only VSL changed)", [
+            ("Central value of a statistical life", c.VSL_USD, "USD2024"),
+            ("Higher value of a statistical life", high_vsl["vsl"], "USD2024"),
+            ("BAU environmental cost at higher VSL", high_bau["usd_total"], "USD2024/yr"),
+            ("SAF net benefit at higher VSL", high_delta["net"], "USD2024/yr"),
+        ]),
     ]
     write_numerical(out_dir / "numerical.dat", sections)
     maps(out_dir, response, annual["NOx"], annual_fuel_map(airline, flight))
@@ -140,7 +155,8 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
 
     bau = scenario(annual, sens, ef_year, fuel_paid)
     saf_annual = saf_emissions(annual)
-    saf = scenario(saf_annual, sens, ef_year, fuel_paid)
+    saf_price = c.JET_FUEL_USD_PER_KG * c.SAF_PRICE_FACTOR
+    saf = scenario(saf_annual, sens, ef_year, fuel_paid, fuel_price=saf_price)
     delta = compare_saf(bau, saf, c.SAF_CONTRAIL_FACTOR, fuel_paid)
 
     flight_rows = []
@@ -161,18 +177,18 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
                             (f"{name} {phase} fuel", f, "kg"),
                             (f"{name} {phase} NOx (NO2 basis)", nox, "kg")]
     flight_rows += [
-        ("Annual LTO fuel (not in totals)", annual["lto_fuel"], "kg"),
+        ("Annual LTO fuel (fuel bill only)", annual["lto_fuel"], "kg"),
         ("Annual LTO NOx (not in totals)", annual["lto_nox"], "kg"),
     ]
 
     cruise = compare_nox_resolution(legs, airline, cruise_only=True)
     airborne = compare_nox_resolution(legs, airline)
+    cruise.update(fixed_emissions(cruise["fuel"]))
+    cruise_bau = scenario(cruise, sens, ef_year, cruise["fuel"])
+    cruise_saf = scenario(saf_emissions(cruise), sens, ef_year, cruise["fuel"], fuel_price=saf_price)
+    cruise_delta = compare_saf(cruise_bau, cruise_saf, c.SAF_CONTRAIL_FACTOR, cruise["fuel"])
     diagnostic_rows = [
-        ("Annual cruise-only fuel burn", cruise["fuel"], "kg"),
-        ("Annual cruise-only CO2", cruise["fuel"] * c.EI_CO2, "kg"),
         ("Annual cruise-only NOx, stepwise (NO2 basis)", cruise["NOx"], "kg"),
-        ("Annual cruise-only nvPM emissions (number)", cruise["nvPM_number"], "particles"),
-        ("Annual cruise-only nvPM emissions (mass)", cruise["nvPM_mass"], "kg"),
         ("Annual cruise-only NOx, per-leg mean state (NO2 basis)", cruise["NOx_mean_state"], "kg"),
         ("Annual airborne NOx, stepwise (NO2 basis)", airborne["NOx"], "kg"),
         ("Annual airborne NOx, per-leg mean state (NO2 basis)", airborne["NOx_mean_state"], "kg"),
@@ -186,15 +202,17 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
             ("Great-circle distance", distance_km, "km"),
             ("Flights per year (one return trip a day)", n, "flights"),
         ] + flight_rows),
+        ("Business as usual (conventional jet fuel), cruise only",
+         result_rows("", cruise, cruise_bau, seats, distance_km, n)),
         ("Business as usual (conventional jet fuel), airborne above 3000 ft",
          result_rows("", annual, bau, seats, distance_km, n)),
-        ("Cruise-only totals and NOx resolution check on the same BAU trajectory",
-         diagnostic_rows),
+        ("NOx resolution check on the same BAU trajectory", diagnostic_rows),
         ("Contrails (pre-computed pyContrails runs, 2019 weather)",
-         contrail_rows(con, distance_km, bau)),
+         contrail_rows(con, distance_km)),
         ("SAF scenario: sulphur-free, 50% fewer particles, 5% less NOx, twice the fuel price",
          result_rows("SAF: ", saf_annual, saf, seats, distance_km, n)),
-        ("SAF versus business as usual", saf_rows(delta)),
+        ("SAF versus business as usual, including climb and descent", saf_rows(delta)),
+        ("SAF versus business as usual, cruise only", saf_rows(cruise_delta)),
         (f"Monte Carlo uncertainty ({n_samples} samples): mean, 5th, 50th, 95th percentiles",
          mc_rows),
     ]
@@ -222,7 +240,7 @@ def monte_carlo(airline, sens, con, distance_km, n_samples, seed):
                         params.get("contrail_cool", 1.0))
         price = params.get("fuel_price", c.JET_FUEL_USD_PER_KG)
         bau = scenario(ann, sens, ef, fuel_paid, params, price)
-        saf = scenario(saf_emissions(ann), sens, ef, fuel_paid, params, price)
+        saf = scenario(saf_emissions(ann), sens, ef, fuel_paid, params, price * c.SAF_PRICE_FACTOR)
         delta = compare_saf(bau, saf, params.get("saf_contrail", c.SAF_CONTRAIL_FACTOR),
                             fuel_paid, price)
         return bau, delta

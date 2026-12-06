@@ -11,12 +11,14 @@ class Contrails:
     """Read the supplied contrail forcing and express it per flight-kilometre."""
 
     def __init__(self, data_dir, data_name):
-        self.ef, self.data_distance = contrails.load_contrail_ef(
+        monthly = contrails.load_monthly_contrail_ef(
             data_dir / "QAEI_Contrails", data_name)
-        self.warming, self.cooling = contrails.contrail_fractions(self.ef)
-        # Average over all flights so both signed contributions share a denominator.
-        self.per_km_warm = np.where(self.ef > 0, self.ef, 0.0).mean() / self.data_distance
-        self.per_km_cool = np.where(self.ef < 0, self.ef, 0.0).mean() / self.data_distance
+        self.monthly_per_km = [days.mean() for days in monthly]
+        daily = np.concatenate(monthly)
+        self.warming, self.cooling = contrails.contrail_fractions(daily)
+        # Use all days for both signed terms, including zero-forcing days.
+        self.per_km_warm = np.maximum(daily, 0.0).mean()
+        self.per_km_cool = np.minimum(daily, 0.0).mean()
 
     @property
     def per_km(self):
@@ -122,9 +124,10 @@ def saf_rows(d):
 def write_numerical(path, sections):
     """Write units and values as 'label = value unit' under section headings."""
     width = max(len(label) for _, rows in sections for label, _, _ in rows)
-    with open(path, "w") as f:
-        for title, rows in sections:
+    with open(path, "w", encoding="utf-8", newline="\r\n") as f:
+        for index, (title, rows) in enumerate(sections):
+            if index:
+                f.write("\n")
             f.write(f"# {title}\n")
             for label, value, unit in rows:
                 f.write(f"{label:<{width}} = {float(value): .6e} {unit}\n")
-            f.write("\n")

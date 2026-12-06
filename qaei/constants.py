@@ -60,8 +60,10 @@ RR_O3_PER_10PPB = 1.14              # respiratory, per 10 ppbv ozone
 # change is 0.236e9 * (585/600) kg SO2.
 DEATHS_PER_KG_SO2 = 620.0 / (0.236e9 * 585.0 / 600.0)
 
-# Valuation, USD (2024)
-VSL_USD = 17.1e6         # value of a statistical life
+# Valuation, USD (2024). The US EPA 2006 VSL is adjusted for real US GDP
+# per capita (income elasticity 0.7) and the GDP deflator. The figures are
+# FRED's annual means of A939RX0Q048SBEA and annual A191RD3A086NBEA.
+VSL_USD = 7.4e6 * (68788.5 / 54993.5) ** 0.7 * (125.587 / 84.071)
 SCC_USD = 226.0          # social cost of carbon per tonne CO2
 GBP_PER_USD = 1.0 / 1.278    # 2024 average exchange rate
 

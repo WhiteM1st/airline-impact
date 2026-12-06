@@ -6,6 +6,7 @@ import pytest
 from qaei import constants as c
 from qaei import contrails, emissions, gridding, impact, mission
 from qaei.airline import AIRLINES, AIRPORTS, PW1100G
+from qaei.assessment import Contrails
 
 
 def test_isa_table():
@@ -87,6 +88,20 @@ def test_sac_examples(T, p, rhi, margin, forms, persists):
     assert contrails.forms_and_persists(T, p, rhi, 0.3) == (forms, persists)
 
 
+def test_contrail_monthly_forcing_uses_daily_weights(tmp_path):
+    folder = tmp_path / "QAEI_Contrails"
+    folder.mkdir()
+    for month in range(1, 13):
+        force, distance = {1: ([100, 200, 0], 100), 2: ([-400], 200)}.get(month, ([0], 100))
+        np.savez(folder / f"TEST_{month:02d}.npz", ef=force, distance_in_km=distance)
+
+    runs = Contrails(tmp_path, "TEST")
+    assert runs.monthly_per_km[:2] == pytest.approx([1.0, -2.0])
+    assert runs.per_km == pytest.approx((1 + 2 - 2) / 14)
+    assert runs.warming == pytest.approx(2 / 14)
+    assert runs.cooling == pytest.approx(1 / 14)
+
+
 def test_contrail_co2e():
     # Tutorial 3: -2.1e12 J per flight, four flights a day, gives about -910 t CO2e a year
     per_year = contrails.ef_to_co2e(-2.1e12) * 4 * 365.25
@@ -99,6 +114,7 @@ def test_mortality_and_valuation():
     o3 = impact.o3_to_morts(2e-4)
     assert pm == pytest.approx(4.5, abs=0.1)
     assert o3 == pytest.approx(6.8, abs=0.1)
-    assert impact.deaths_to_usd(pm + o3) == pytest.approx(193e6, rel=0.02)
+    assert impact.deaths_to_usd(pm + o3, vsl=17.1e6) == pytest.approx(193e6, rel=0.02)
+    assert c.VSL_USD == pytest.approx(12.93e6, rel=1e-4)
     co2e = 262e6 + impact.nox_to_co2e(1.4e6) - 910e3
     assert impact.co2e_to_usd(co2e) == pytest.approx(70.0e6, rel=0.01)
