@@ -136,6 +136,9 @@ Multiple of NOx-related health gain at break-even          =  4.415997e+00 times
 
 # Valuation sensitivity (basic mission, only VSL changed)
 Central value of a statistical life                        =  1.292925e+07 USD2024
-Higher value of a statistical life                         =  1.710000e+07 USD2024
-BAU environmental cost at higher VSL                       =  5.936885e+07 USD2024/yr
-SAF net benefit at higher VSL                              = -5.814515e+06 USD2024/yr
+BAU environmental cost at USD 3m VSL                       =  1.737859e+07 USD2024/yr
+SAF net benefit at USD 3m VSL                              = -8.390321e+06 USD2024/yr
+BAU environmental cost at USD 5m VSL                       =  2.333465e+07 USD2024/yr
+SAF net benefit at USD 5m VSL                              = -8.024959e+06 USD2024/yr
+BAU environmental cost at USD 17.1m VSL                    =  5.936885e+07 USD2024/yr
+SAF net benefit at USD 17.1m VSL                           = -5.814515e+06 USD2024/yr

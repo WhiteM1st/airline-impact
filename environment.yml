@@ -1,0 +1,16 @@
+name: qaei
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - xarray
+  - netcdf4
+  - pandas
+  - matplotlib
+  - cartopy
+  - pytest
+  - pip
+  - pip:
+      - pycontrails==0.66.1

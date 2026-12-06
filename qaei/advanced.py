@@ -190,7 +190,8 @@ def compare_nox_resolution(legs, airline, *, cruise_only=False):
 
 
 def sample_inputs(n, rng):
-    """Draw aircraft, emissions and impact parameters for the Monte Carlo runs."""
+    """Draw scenario ranges around the nominal aircraft and impact inputs."""
+    # Aircraft and response spreads explore model sensitivity with the course data.
     lognorm = lambda sigma: np.exp(rng.normal(0.0, sigma, n))
     ac = PSAircraft()
     emissions = Inputs(
@@ -203,9 +204,9 @@ def sample_inputs(n, rng):
         nox_factor=lognorm(0.10),
         nvpm_factor=lognorm(0.40),
     )
-    # EPA (2023) SCC at 2.5%, 2.0% and 1.5% discounting: 140, 190, 310 USD2020,
-    # brought to 2024 dollars with the same 226/190 ratio as the central value.
-    scc_options = np.array([140.0, 190.0, 310.0]) * c.SCC_USD / 190.0
+    # EPA (2023), Table ES.1, 2020 emissions at 2.5%, 2.0% and 1.5%.
+    # Apply the Tutorial 4 conversion from 2020 to 2024 dollars.
+    scc_options = np.array([120.0, 190.0, 340.0]) * c.SCC_USD / 190.0
     impact = {
         "response_o3": lognorm(0.30),
         "response_pm": lognorm(0.50),
@@ -216,6 +217,7 @@ def sample_inputs(n, rng):
         "contrail_cool": lognorm(0.50),
         "vsl": c.VSL_USD * lognorm(0.30),
         "scc": rng.choice(scc_options, n),
+        # The log-width of the Kapadia et al. (2016) 230–1020 interval gives 0.38.
         "so2_health": lognorm(0.38),
         "so2_climate": lognorm(0.50),
         "saf_contrail": rng.uniform(0.70, 0.95, n),
@@ -225,9 +227,25 @@ def sample_inputs(n, rng):
 
 
 GROUPS = {
-    "emissions (fuel, NOx, nvPM)": [],
-    "atmospheric response": ["response_o3", "response_pm"],
-    "health response functions": ["rr_pm", "rr_o3"],
-    "climate metrics and contrails": ["gwp_nox", "contrail_warm", "contrail_cool"],
-    "valuation (VSL, SCC)": ["vsl", "scc"],
+    "Emissions": [],
+    "Atmospheric response": ["response_o3", "response_pm"],
+    "Health response": ["rr_pm", "rr_o3"],
+    "Climate and contrails": ["gwp_nox", "contrail_warm", "contrail_cool"],
+    "Valuation": ["vsl", "scc"],
+    "Fuel price": ["fuel_price"],
+    "SAF adjustments": ["so2_health", "so2_climate", "saf_contrail"],
 }
+
+
+def sampled_emissions(airline, inputs, n_samples, batch_size=256):
+    """Keep annual totals from each batch and release its timestep arrays."""
+    batches = []
+    for start in range(0, n_samples, batch_size):
+        stop = min(start + batch_size, n_samples)
+        selection = {key: value[start:stop] if isinstance(value, np.ndarray) else value
+                     for key, value in vars(inputs).items()}
+        legs, annual = fly_year(airline, Inputs(**selection))
+        del legs
+        batches.append({key: np.broadcast_to(value, (stop - start,))
+                        for key, value in annual.items()})
+    return {key: np.concatenate([batch[key] for batch in batches]) for key in batches[0]}

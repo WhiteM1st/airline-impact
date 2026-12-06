@@ -131,3 +131,11 @@ def test_saf_health_stress_test_holds_other_benefits_fixed():
                                        {"net": -55.0})
     _, zero_health, twice_health, break_even = (value for _, value, _ in rows)
     assert (zero_health, twice_health, break_even) == pytest.approx((-75.0, -35.0, 3.75))
+
+
+def test_sampled_scc_uses_one_epa_emissions_year():
+    from qaei.advanced import sample_inputs
+
+    _, impact = sample_inputs(128, np.random.default_rng(2026))
+    np.testing.assert_allclose(np.unique(impact["scc"]) * 190.0 / 226.0,
+                               [120.0, 190.0, 340.0])

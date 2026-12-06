@@ -14,10 +14,12 @@ from calendar import month_abbr
 from pathlib import Path
 
 import numpy as np
+from scipy.stats import binomtest
 
 from qaei import constants as c
 from qaei.advanced import (GROUPS, Inputs, annual_fuel_grid, compare_nox_resolution,
-                           fly_year, nox_vertical_summary, phase_summary, sample_inputs)
+                           fly_year, nox_vertical_summary, phase_summary, sample_inputs,
+                           sampled_emissions)
 from qaei.airline import AIRLINES
 from qaei.assessment import (Contrails, compare_saf, result_rows, saf_emissions,
                              saf_health_sensitivity_rows, saf_rows, scenario, write_numerical)
@@ -32,6 +34,7 @@ from qaei.plotting import plot_cubed_sphere, plot_fuelburn
 AIRLINE = "legacy"
 CRUISE_ALTITUDE = 11000.0   # m
 ETA_OVERALL = 0.30
+MC_SAMPLES = 2048
 
 
 def fly_mission(airline, altitude=CRUISE_ALTITUDE, eta=ETA_OVERALL):
@@ -88,6 +91,22 @@ def gridded_mortality_rows(response, cases):
     return rows
 
 
+def valuation_rows(annual, sens, ef, fuel_paid):
+    """Revalue the same health impacts under alternative common VSLs."""
+    rows = [("Central value of a statistical life", c.VSL_USD, "USD2024")]
+    for amount in (3.0, 5.0, 17.1):
+        params = {"vsl": amount * 1e6}
+        bau = scenario(annual, sens, ef, fuel_paid, p=params)
+        saf = scenario(saf_emissions(annual), sens, ef, fuel_paid, p=params,
+                       fuel_price=c.JET_FUEL_USD_PER_KG * c.SAF_PRICE_FACTOR)
+        delta = compare_saf(bau, saf, c.SAF_CONTRAIL_FACTOR, fuel_paid)
+        rows.extend([
+            (f"BAU environmental cost at USD {amount:g}m VSL", bau["usd_total"], "USD2024/yr"),
+            (f"SAF net benefit at USD {amount:g}m VSL", delta["net"], "USD2024/yr"),
+        ])
+    return rows
+
+
 def nox_height_rows(legs, path):
     layer_mass = {level: mass for level, mass in nox_by_layer(path).items() if mass > 0}
     rows = [(f"Reference NOx at GEOS-Chem layer {level}", mass, "kg/yr")
@@ -136,10 +155,6 @@ def run_basic(data_dir, out_dir):
     saf_price = c.JET_FUEL_USD_PER_KG * c.SAF_PRICE_FACTOR
     saf = scenario(saf_annual, sens, ef_year, annual["fuel"], fuel_price=saf_price)
     delta = compare_saf(bau, saf, c.SAF_CONTRAIL_FACTOR, annual["fuel"])
-    high_vsl = {"vsl": 17.1e6}
-    high_bau = scenario(annual, sens, ef_year, annual["fuel"], p=high_vsl)
-    high_saf = scenario(saf_annual, sens, ef_year, annual["fuel"], p=high_vsl, fuel_price=saf_price)
-    high_delta = compare_saf(high_bau, high_saf, c.SAF_CONTRAIL_FACTOR, annual["fuel"])
 
     file_nox = nox_in_emissions_file(data_dir / "Emissions" / f"{airline.data_name}.nc")
     sections = [
@@ -167,19 +182,15 @@ def run_basic(data_dir, out_dir):
                                           ("SAF", saf_annual["NOx"], saf)])),
         ("Sensitivity of SAF economics to the NOx-related health gain",
          saf_health_sensitivity_rows(bau, saf, delta)),
-        ("Valuation sensitivity (basic mission, only VSL changed)", [
-            ("Central value of a statistical life", c.VSL_USD, "USD2024"),
-            ("Higher value of a statistical life", high_vsl["vsl"], "USD2024"),
-            ("BAU environmental cost at higher VSL", high_bau["usd_total"], "USD2024/yr"),
-            ("SAF net benefit at higher VSL", high_delta["net"], "USD2024/yr"),
-        ]),
+        ("Valuation sensitivity (basic mission, only VSL changed)",
+         valuation_rows(annual, sens, ef_year, annual["fuel"])),
     ]
     write_numerical(out_dir / "numerical.dat", sections)
     maps(out_dir, response, annual["NOx"], annual_fuel_map(airline, flight))
     return {"annual": annual, "bau": bau, "saf": saf, "delta": delta, "flight": flight}
 
 
-def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
+def run_advanced(data_dir, out_dir, n_samples=MC_SAMPLES, seed=2026):
     airline = AIRLINES[AIRLINE]
     out_dir.mkdir(exist_ok=True)
     n = c.FLIGHTS_PER_YEAR
@@ -262,6 +273,8 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
                                           ("SAF", saf_annual["NOx"], saf)])),
         ("Sensitivity of SAF economics to the NOx-related health gain (airborne)",
          saf_health_sensitivity_rows(bau, saf, delta)),
+        ("Valuation sensitivity (airborne, only VSL changed)",
+         valuation_rows(annual, sens, ef_year, fuel_paid)),
         (f"Monte Carlo uncertainty ({n_samples} samples): mean, 5th, 50th, 95th percentiles",
          mc_rows),
     ]
@@ -280,11 +293,10 @@ def monte_carlo(airline, sens, con, distance_km, n_samples, seed):
     """Draw uncertain inputs once per sample and use that draw for both fuels."""
     rng = np.random.default_rng(seed)
     em_inputs, p = sample_inputs(n_samples, rng)
-    _, annual = fly_year(airline, em_inputs)
+    annual = sampled_emissions(airline, em_inputs, n_samples)
     n = c.FLIGHTS_PER_YEAR
-    fuel_paid = annual["fuel"] + annual["lto_fuel"]
-
     def run(params, ann):
+        fuel_paid = ann["fuel"] + ann["lto_fuel"]
         ef = con.annual(distance_km, n, params.get("contrail_warm", 1.0),
                         params.get("contrail_cool", 1.0))
         price = params.get("fuel_price", c.JET_FUEL_USD_PER_KG)
@@ -301,17 +313,16 @@ def monte_carlo(airline, sens, con, distance_km, n_samples, seed):
           "deaths": deaths, "climate": climate, "cost": bau["usd_total"],
           "saf_net": delta["net"], "saf_env": delta["environment"]}
 
-    # Change one group at a time to estimate its share of cost variance.
-    # Keep the other input groups at their central values.
+    # Vary one group at a time around median mission totals and central impact inputs.
     nominal_annual = {k: np.full(n_samples, np.median(v)) for k, v in annual.items()}
-    shares = {}
+    variances = {"BAU cost": {}, "SAF net benefit": {}}
     for group, keys in GROUPS.items():
         if keys:
-            b, _ = run({k: p[k] for k in keys}, nominal_annual)
+            b, d = run({k: p[k] for k in keys}, nominal_annual)
         else:
-            b, _ = run({}, annual)
-        shares[group] = np.var(b["usd_total"])
-    total = sum(shares.values())
+            b, d = run({}, annual)
+        variances["BAU cost"][group] = np.var(b["usd_total"])
+        variances["SAF net benefit"][group] = np.var(d["net"])
 
     def stats(label, x, unit):
         q = np.percentile(x, [5, 50, 95])
@@ -329,11 +340,23 @@ def monte_carlo(airline, sens, con, distance_km, n_samples, seed):
     rows += stats("SAF total environmental benefit", delta["environment"], "USD2024/yr")
     rows += stats("SAF net benefit", delta["net"], "USD2024/yr")
     rows += stats("SAF price premium at break-even", 100 * delta["breakeven_premium"], "%")
-    rows += [("Probability that SAF pays for itself", 100 * np.mean(delta["net"] > 0), "%"),
+    successes = np.count_nonzero(delta["net"] > 0)
+    ci = binomtest(successes, n_samples).proportion_ci(method="exact")
+    rows += [("SAF draws with positive net benefit", successes, "draws"),
+             ("Probability that SAF pays for itself", 100 * successes / n_samples, "%"),
+             ("SAF probability Monte Carlo 95% lower bound", 100 * ci.low, "%"),
+             ("SAF probability Monte Carlo 95% upper bound", 100 * ci.high, "%"),
              ("Probability that contrails cool on balance",
               100 * np.mean(bau["co2e_contrail"] < 0), "%")]
-    rows += [(f"Share of cost variance from {g}", 100 * v / total, "%") for g, v in shares.items()]
-    mc["shares"] = {g: v / total for g, v in shares.items()}
+    mc["shares"] = {}
+    for (label, groups), outcome in zip(variances.items(), (mc["cost"], mc["saf_net"])):
+        oat_total = sum(groups.values())
+        joint = np.var(outcome)
+        mc["shares"][label] = {group: v / oat_total if oat_total else 0.0
+                               for group, v in groups.items()}
+        for group, v in groups.items():
+            rows += [(f"{label} OAT share: {group}", 100 * mc["shares"][label][group], "%"),
+                     (f"{label} OAT/joint variance: {group}", 100 * v / joint if joint else 0.0, "%")]
     return rows, mc
 
 
@@ -355,9 +378,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("data", type=Path,
                         help="directory holding Emissions, GC_Output and QAEI_Contrails")
-    parser.add_argument("--samples", type=int, default=400,
-                        help="Monte Carlo samples for the advanced run (default 400)")
+    parser.add_argument("--samples", type=int, default=MC_SAMPLES,
+                        help=f"Monte Carlo samples for the advanced run (default {MC_SAMPLES})")
     args = parser.parse_args()
+    if args.samples < 1:
+        parser.error("--samples must be at least 1")
     run_basic(args.data, Path("Results_Basic"))
     run_advanced(args.data, Path("Results_Advanced"), args.samples)
 

@@ -60,21 +60,26 @@ def plot_profile(legs, path):
 
 
 def plot_uncertainty(mc, path):
-    """Plot the cost and SAF benefit distributions and the one-group variance shares."""
-    fig, axes = plt.subplots(1, 3, figsize=(11, 3.2))
+    """Plot paired outcomes and one-at-a-time variance shares."""
+    fig, axes = plt.subplots(1, 3, figsize=(11.5, 2.75),
+                             gridspec_kw={"width_ratios": [1, 1, 1.85]}, layout="constrained")
     axes[0].hist(mc["cost"] * 1e-6, bins=40, color="tab:grey")
-    axes[0].set_xlabel("BAU environmental cost, USD million/yr")
+    axes[0].set_title("(a) BAU environmental cost", fontsize=11)
     axes[1].hist(mc["saf_net"] * 1e-6, bins=40, color="tab:green")
     axes[1].axvline(0.0, color="k", lw=0.8)
-    axes[1].set_xlabel("SAF net benefit, USD million/yr")
-    names = list(mc["shares"])
-    axes[2].barh(range(len(names)), [100 * mc["shares"][k] for k in names], color="tab:blue")
-    axes[2].set_yticks(range(len(names)), names, fontsize=8)
+    axes[1].set_title("(b) SAF net benefit", fontsize=11)
+    names = list(mc["shares"]["BAU cost"])
+    pos = np.arange(len(names))
+    for i, (label, shares) in enumerate(mc["shares"].items()):
+        axes[2].barh(pos + (i - 0.5) * 0.34, [100 * shares[k] for k in names],
+                     height=0.34, color=("0.40", "#277736")[i], label=label)
+    axes[2].set_yticks(pos, names, fontsize=9)
     axes[2].invert_yaxis()
-    axes[2].set_xlabel("Share of cost variance, %")
+    axes[2].set_title("(c) One-at-a-time variance shares", fontsize=11)
+    axes[2].set_xlabel("Share (%)")
+    axes[2].legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2, frameon=False, fontsize=9)
     for ax in axes[:2]:
-        ax.set_ylabel("Samples")
-    fig.tight_layout()
+        ax.set(xlabel="USD million/yr", ylabel="Draws")
     fig.savefig(path, dpi=200)
     plt.close(fig)
 

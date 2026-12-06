@@ -1,0 +1,32 @@
+EUR: annual mean +0.308 GJ/km, 95% block bootstrap [-0.020, +0.640]
+Monthly: +0.99 -0.78 +1.21 +0.39 +1.44 -0.18 +0.79 -0.16 +0.35 -0.39 -0.04 -0.07
+  2019-01-15T09:00:00 | 09:00 UTC comparison | solar time 8.87-10.84 h, elevation +6.2 to +14.9 deg, daylight 100%
+  2019-04-15T09:00:00 | 09:00 UTC comparison | solar time 9.01-10.98 h, elevation +34.3 to +45.6 deg, daylight 100%
+  2019-07-15T09:00:00 | 09:00 UTC comparison | solar time 8.92-10.89 h, elevation +43.4 to +56.6 deg, daylight 100%
+  2019-10-15T09:00:00 | 09:00 UTC comparison | solar time 9.26-11.22 h, elevation +20.2 to +28.4 deg, daylight 100%
+
+LONG: annual mean +77.477 GJ/km, 95% block bootstrap [+63.250, +92.538]
+Monthly: +111.81 +59.11 +73.19 +75.64 +57.66 +51.12 +44.18 +39.88 +43.93 +78.30 +166.53 +127.49
+  2019-01-15T01:00:00 | 09:00 UTC comparison | solar time 0.96-22.56 h, elevation -72.0 to +2.3 deg, daylight 15%
+  2019-01-15T01:00:00 | file clock treated as UTC | solar time 16.96-14.56 h, elevation -49.8 to +22.7 deg, daylight 30%
+  2019-04-15T01:00:00 | 09:00 UTC comparison | solar time 1.10-22.71 h, elevation -43.6 to +33.2 deg, daylight 56%
+  2019-04-15T01:00:00 | file clock treated as UTC | solar time 17.10-14.71 h, elevation -19.9 to +51.4 deg, daylight 56%
+  2019-07-15T01:00:00 | 09:00 UTC comparison | solar time 1.01-22.61 h, elevation -32.6 to +44.9 deg, daylight 66%
+  2019-07-15T01:00:00 | file clock treated as UTC | solar time 17.01-14.61 h, elevation -7.8 to +63.2 deg, daylight 72%
+  2019-10-15T01:00:00 | 09:00 UTC comparison | solar time 1.35-22.95 h, elevation -58.4 to +15.0 deg, daylight 38%
+  2019-10-15T01:00:00 | file clock treated as UTC | solar time 17.35-14.95 h, elevation -38.2 to +33.0 deg, daylight 40%
+
+ATLANTIC: annual mean -1.291 GJ/km, 95% block bootstrap [-4.946, +2.414]
+Monthly: +14.15 -14.17 -6.31 -6.59 +3.40 +10.08 +8.18 +3.13 -2.08 -10.56 -13.21 -2.98
+  2019-01-15T09:00:00 | 09:00 UTC comparison | solar time 8.82-10.35 h, elevation +6.2 to +21.6 deg, daylight 100%
+  2019-04-15T09:00:00 | 09:00 UTC comparison | solar time 8.97-10.50 h, elevation +34.2 to +51.1 deg, daylight 100%
+  2019-07-15T09:00:00 | 09:00 UTC comparison | solar time 8.87-10.41 h, elevation +43.1 to +60.4 deg, daylight 100%
+  2019-10-15T09:00:00 | 09:00 UTC comparison | solar time 9.21-10.75 h, elevation +20.1 to +35.3 deg, daylight 100%
+
+Basic BAU deaths by geographic sector (constant age and baseline risk)
+  Asia sector (45-180 E, 5-80 N): ozone 0.876, PM2.5 1.371 deaths/yr
+  Europe sector (15 W-45 E, 35-72 N): ozone 0.248, PM2.5 0.150 deaths/yr
+  N America sector (165-50 W, 15-80 N): ozone 0.107, PM2.5 0.025 deaths/yr
+  Elsewhere: ozone 0.174, PM2.5 0.028 deaths/yr
+  ozone concentration peak: 37.5 N, 72.7 E
+  PM2.5 concentration peak: 35.7 N, 114.3 E
