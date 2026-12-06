@@ -27,7 +27,9 @@ The basic calculation treats each leg as still-air cruise at 11 km. It uses the 
 
 For air quality, it subtracts the GEOS-Chem baseline from the ATLANTIC run and scales the response by the airline's annual NOx divided by 28.1 Gg. The emissions file integrates to 28.0 Gg, close to the stated reference. The course's 2015 C48 population weights the surface changes before the Tutorial 4 health functions are applied.
 
-The contrail calculation uses the mean forcing per kilometre from the supplied runs in both directions. The annual mean weights each simulated day equally. The numerical files also give monthly means, in GJ per flight-kilometre, for the supplied departure time. CO2 and NOx are converted to CO2e alongside contrails, using a GWP100 of 34.7 per kg of NOx on an NO2 mass basis.
+The contrail calculation uses the mean forcing per kilometre from the supplied runs in both directions. The annual mean weights each simulated day equally. The numerical files give the monthly means and repeat the annual average with one month omitted at a time. This checks how much any one month drives the result at the supplied departure time. CO2 and NOx are converted to CO2e alongside contrails, using a GWP100 of 34.7 per kg of NOx on an NO2 mass basis.
+
+The health check applies the same exposure-response slopes to each C48 cell before summing, keeping the total population and NOx-scaled concentration fields fixed. The numerical files show the difference from applying the slopes to population-weighted mean exposure. The main health results use the mean-exposure method.
 
 The central valuation uses USD 12.93 million per statistical life and USD 226 per tonne of CO2e, both in 2024 dollars. The VSL scales the [US EPA's 2006 value of USD 7.4 million](https://www.epa.gov/environmental-economics/mortality-risk-valuation) by the [real US GDP per capita](https://fred.stlouisfed.org/series/A939RX0Q048SBEA) ratio `(68788.5 / 54993.5)^0.7` and the [GDP deflator](https://fred.stlouisfed.org/series/A191RD3A086NBEA) ratio `125.587 / 84.071`. The real GDP figures are annual averages of the quarterly series. The basic numerical file also reports a one-at-a-time sensitivity using USD 17.1 million.
 
@@ -45,7 +47,7 @@ A separate check in the advanced numerical file keeps each trajectory and fuel b
 
 The SAF scenario doubles the fuel price, removes sulphur, halves nvPM and reduces NOx by 5%. The main health and climate totals keep the course's pre-computed contrail forcing and use the scaled NOx response for air quality. The SAF comparison separately includes literature estimates for sulphate health effects (Kapadia et al., 2016), aerosol climate effects (Lee et al., 2021) and a contrail forcing sensitivity for halved initial ice crystal numbers (Burkhardt et al., 2018).
 
-The fuel price is USD 99 per barrel, the 2024 IATA average. The GBP results use 1.278 USD per GBP.
+The fuel price is USD 99 per barrel, the 2024 IATA average. The GBP results use 1.278 USD per GBP. Dividing the environmental benefit by the conventional fuel bill gives the SAF premium that would break even in each run. A negative threshold means SAF would need to sell at a discount. This comparison excludes any additional life-cycle carbon saving.
 
 ## Source files
 

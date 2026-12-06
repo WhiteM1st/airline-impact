@@ -113,4 +113,5 @@ def test_saf_comparison_arithmetic():
     d = compare_saf(bau, saf, 0.8, 10.0, fuel_price=1.0)
     assert d["environment"] == pytest.approx(5.0 + 3.0 - 2.0 + 0.5 - 2.0)
     assert d["net"] == pytest.approx(4.5 - 10.0)
+    assert d["breakeven_premium"] == pytest.approx(4.5 / 10.0)
     assert d["breakeven_lca"] == pytest.approx(5.5 / 50.0)

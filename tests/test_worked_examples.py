@@ -100,6 +100,7 @@ def test_contrail_monthly_forcing_uses_daily_weights(tmp_path):
     assert runs.per_km == pytest.approx((1 + 2 - 2) / 14)
     assert runs.warming == pytest.approx(2 / 14)
     assert runs.cooling == pytest.approx(1 / 14)
+    assert runs.forcing_without_each_month()[:3] == pytest.approx([-2 / 11, 3 / 13, 1 / 13])
 
 
 def test_contrail_co2e():

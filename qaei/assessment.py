@@ -14,6 +14,7 @@ class Contrails:
         monthly = contrails.load_monthly_contrail_ef(
             data_dir / "QAEI_Contrails", data_name)
         self.monthly_per_km = [days.mean() for days in monthly]
+        self.days_per_month = np.array([days.size for days in monthly])
         daily = np.concatenate(monthly)
         self.warming, self.cooling = contrails.contrail_fractions(daily)
         # Use all days for both signed terms, including zero-forcing days.
@@ -23,6 +24,11 @@ class Contrails:
     @property
     def per_km(self):
         return self.per_km_warm + self.per_km_cool
+
+    def forcing_without_each_month(self):
+        """Mean daily forcing (J/km) after dropping each month in turn."""
+        month_totals = self.days_per_month * self.monthly_per_km
+        return (month_totals.sum() - month_totals) / (self.days_per_month.sum() - self.days_per_month)
 
     def annual(self, distance_km, flights, warm=1.0, cool=1.0, factor=1.0):
         """Return annual forcing (J), with separate multipliers for warming and cooling."""
@@ -60,8 +66,10 @@ def compare_saf(bau, saf, contrail_factor, fuel_kg, fuel_price=c.JET_FUEL_USD_PE
     d["contrail"] = bau["usd_contrail"] * (1.0 - contrail_factor)
     d["environment"] = (d["brief"] + d["sulphate_health"] + d["sulphate_climate"]
                         + d["soot_climate"] + d["contrail"])
-    d["extra_fuel_cost"] = (c.SAF_PRICE_FACTOR - 1.0) * fuel_kg * fuel_price
+    jet_fuel_bill = fuel_kg * fuel_price
+    d["extra_fuel_cost"] = (c.SAF_PRICE_FACTOR - 1.0) * jet_fuel_bill
     d["net"] = d["environment"] - d["extra_fuel_cost"]
+    d["breakeven_premium"] = d["environment"] / jet_fuel_bill
     # Express the remaining cost as a fraction of BAU combustion CO2 cost.
     d["breakeven_lca"] = np.clip(-d["net"] / bau["usd_co2"], 0.0, None)
     return d
@@ -117,6 +125,7 @@ def saf_rows(d):
         ("SAF total environmental benefit", d["environment"], "USD2024/yr"),
         ("SAF extra fuel cost", d["extra_fuel_cost"], "USD2024/yr"),
         ("SAF net benefit (benefit - extra fuel cost)", d["net"], "USD2024/yr"),
+        ("SAF price premium at break-even", 100 * d["breakeven_premium"], "%"),
         ("Life-cycle CO2 cut needed for SAF to break even", 100 * d["breakeven_lca"], "%"),
     ]
 

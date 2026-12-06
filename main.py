@@ -24,6 +24,7 @@ from qaei.assessment import (Contrails, compare_saf, result_rows, saf_emissions,
 from qaei.composition import Response, nox_in_emissions_file
 from qaei.emissions import cruise_emissions, fixed_emissions
 from qaei.gridding import calc_area, grid_mission
+from qaei.impact import gridded_mortality
 from qaei.mission import (breguet_constant, cruise_fuel, cruise_mission,
                           end_of_cruise_mass, isa)
 from qaei.plotting import plot_cubed_sphere, plot_fuelburn
@@ -68,7 +69,23 @@ def contrail_rows(con, distance_km):
     ]
     monthly = [(f"{month_abbr[month]} mean forcing per flight-km", value * 1e-9, "GJ/km")
                for month, value in enumerate(con.monthly_per_km, 1)]
-    return annual + monthly
+    omitted = [(f"Mean forcing without {month_abbr[month]}", value * 1e-9, "GJ/km")
+               for month, value in enumerate(con.forcing_without_each_month(), 1)]
+    return annual + monthly + omitted
+
+
+def gridded_mortality_rows(response, cases):
+    """Compare the order of averaging and applying the health functions."""
+    rows = []
+    for label, nox, impact in cases:
+        ozone, pm = gridded_mortality(response, nox)
+        mean_first = impact["deaths_o3"] + impact["deaths_pm"]
+        rows += [
+            (f"{label}: grid-cell ozone deaths", ozone, "deaths/yr"),
+            (f"{label}: grid-cell PM2.5 deaths", pm, "deaths/yr"),
+            (f"{label}: grid-cell minus mean-exposure deaths", ozone + pm - mean_first, "deaths/yr"),
+        ]
+    return rows
 
 
 def maps(out_dir, response, nox, fuel_density):
@@ -125,6 +142,9 @@ def run_basic(data_dir, out_dir):
         ("SAF scenario: sulphur-free, 50% fewer particles, 5% less NOx, twice the fuel price",
          result_rows("SAF: ", saf_annual, saf, seats, distance_km, n)),
         ("SAF versus business as usual", saf_rows(delta)),
+        ("Health sensitivity, apply risk before averaging C48 cells",
+         gridded_mortality_rows(response, [("BAU", annual["NOx"], bau),
+                                          ("SAF", saf_annual["NOx"], saf)])),
         ("Valuation sensitivity (basic mission, only VSL changed)", [
             ("Central value of a statistical life", c.VSL_USD, "USD2024"),
             ("Higher value of a statistical life", high_vsl["vsl"], "USD2024"),
@@ -213,6 +233,9 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
          result_rows("SAF: ", saf_annual, saf, seats, distance_km, n)),
         ("SAF versus business as usual, including climb and descent", saf_rows(delta)),
         ("SAF versus business as usual, cruise only", saf_rows(cruise_delta)),
+        ("Health sensitivity, apply risk before averaging C48 cells (airborne)",
+         gridded_mortality_rows(response, [("BAU", annual["NOx"], bau),
+                                          ("SAF", saf_annual["NOx"], saf)])),
         (f"Monte Carlo uncertainty ({n_samples} samples): mean, 5th, 50th, 95th percentiles",
          mc_rows),
     ]
@@ -279,6 +302,7 @@ def monte_carlo(airline, sens, con, distance_km, n_samples, seed):
     rows += stats("Total environmental cost", bau["usd_total"], "USD2024/yr")
     rows += stats("SAF total environmental benefit", delta["environment"], "USD2024/yr")
     rows += stats("SAF net benefit", delta["net"], "USD2024/yr")
+    rows += stats("SAF price premium at break-even", 100 * delta["breakeven_premium"], "%")
     rows += [("Probability that SAF pays for itself", 100 * np.mean(delta["net"] > 0), "%"),
              ("Probability that contrails cool on balance",
               100 * np.mean(bau["co2e_contrail"] < 0), "%")]

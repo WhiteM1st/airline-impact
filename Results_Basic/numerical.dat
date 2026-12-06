@@ -61,6 +61,18 @@ Sep mean forcing per flight-km                             = -2.075019e+00 GJ/km
 Oct mean forcing per flight-km                             = -1.056382e+01 GJ/km
 Nov mean forcing per flight-km                             = -1.321222e+01 GJ/km
 Dec mean forcing per flight-km                             = -2.976105e+00 GJ/km
+Mean forcing without Jan                                   = -2.724455e+00 GJ/km
+Mean forcing without Feb                                   = -2.211775e-01 GJ/km
+Mean forcing without Mar                                   = -8.251060e-01 GJ/km
+Mean forcing without Apr                                   = -8.161087e-01 GJ/km
+Mean forcing without May                                   = -1.725905e+00 GJ/km
+Mean forcing without Jun                                   = -2.309309e+00 GJ/km
+Mean forcing without Jul                                   = -2.170002e+00 GJ/km
+Mean forcing without Aug                                   = -1.701272e+00 GJ/km
+Mean forcing without Sep                                   = -1.220663e+00 GJ/km
+Mean forcing without Oct                                   = -4.302215e-01 GJ/km
+Mean forcing without Nov                                   = -2.233009e-01 GJ/km
+Mean forcing without Dec                                   = -1.134471e+00 GJ/km
 
 # SAF scenario: sulphur-free, 50% fewer particles, 5% less NOx, twice the fuel price
 SAF: Annual fuel burn                                      =  1.066037e+07 kg
@@ -105,7 +117,16 @@ SAF benefit, contrail change (fewer ice crystals)          = -6.622731e+04 USD20
 SAF total environmental benefit                            =  1.721230e+06 USD2024/yr
 SAF extra fuel cost                                        =  8.297663e+06 USD2024/yr
 SAF net benefit (benefit - extra fuel cost)                = -6.576433e+06 USD2024/yr
+SAF price premium at break-even                            =  2.074355e+01 %
 Life-cycle CO2 cut needed for SAF to break even            =  8.638188e+01 %
+
+# Health sensitivity, apply risk before averaging C48 cells
+BAU: grid-cell ozone deaths                                =  1.404721e+00 deaths/yr
+BAU: grid-cell PM2.5 deaths                                =  1.573312e+00 deaths/yr
+BAU: grid-cell minus mean-exposure deaths                  =  2.835441e-07 deaths/yr
+SAF: grid-cell ozone deaths                                =  1.334485e+00 deaths/yr
+SAF: grid-cell PM2.5 deaths                                =  1.494647e+00 deaths/yr
+SAF: grid-cell minus mean-exposure deaths                  =  2.558985e-07 deaths/yr
 
 # Valuation sensitivity (basic mission, only VSL changed)
 Central value of a statistical life                        =  1.292925e+07 USD2024

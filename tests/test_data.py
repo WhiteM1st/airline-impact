@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from qaei.composition import Response, nox_in_emissions_file
+from qaei.impact import gridded_mortality, o3_to_morts, pm25_to_morts
 
 DATA = Path(os.environ.get("QAEI_DATA", Path(__file__).resolve().parents[1] / "data"))
 pytestmark = pytest.mark.skipif(not (DATA / "GC_Output").is_dir(), reason="no input data")
@@ -28,3 +29,14 @@ def test_atlantic_response():
     assert r.grid["area"].sum() == pytest.approx(4 * np.pi * 6.371e6 ** 2, rel=2e-3)
     o3, pm = r.exposure(28.1e6)
     assert 0 < o3 < 0.1 and 0 < pm < 0.01
+
+
+def test_gridded_risk_at_route_scale():
+    r = Response(DATA, "ATLANTIC")
+    nox = 150e3
+    o3, pm = r.exposure(nox)
+    mean_first = o3_to_morts(o3) + pm25_to_morts(pm)
+    grid_first = sum(gridded_mortality(r, nox))
+    assert grid_first == pytest.approx(mean_first, rel=1e-6)
+    assert grid_first > mean_first
+    assert gridded_mortality(r, 0.0) == (0.0, 0.0)

@@ -22,6 +22,13 @@ def o3_to_morts(delta_o3, rr=c.RR_O3_PER_10PPB):
     return population_over_30() * c.MORTALITY_RESPIRATORY * np.expm1(beta * delta_o3)
 
 
+def gridded_mortality(response, nox):
+    """Apply the same health slopes by cell, using the same total population."""
+    ozone = o3_to_morts(response.surface_ozone(nox) * 1e9)
+    pm = pm25_to_morts(response.surface_pm(nox))
+    return response.population_weighted(ozone), response.population_weighted(pm)
+
+
 def so2_to_morts(so2):
     """Estimate sulphate-related premature deaths from annual SO2 (kg/yr)."""
     return c.DEATHS_PER_KG_SO2 * so2
