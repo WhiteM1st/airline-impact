@@ -1,4 +1,4 @@
-"""Mission characterisation: standard atmosphere, cruise time and cruise fuel."""
+"""Estimate cruise distance, flight time and fuel for the basic method."""
 
 import numpy as np
 
@@ -29,19 +29,19 @@ def great_circle_distance(origin, destination):
 
 
 def cruise_mission(origin, destination, mach, altitude):
-    """Distance (m) and flight time (s), treating the whole flight as cruise."""
+    """Return distance (m) and still-air time (s) at the chosen cruise Mach and altitude."""
     T, _ = isa(altitude)
     distance = great_circle_distance(origin, destination)
     return distance, distance / (mach * speed_of_sound(T))
 
 
 def operating_empty_mass(aircraft):
-    """OEW estimated as MTOW less the maximum payload and maximum fuel."""
+    """Estimate the operating empty mass from MTOW less maximum payload and fuel."""
     return aircraft.mtow - c.PAX_MASS * aircraft.seats - aircraft.fuel_capacity
 
 
 def end_of_cruise_mass(aircraft, load_factor):
-    """Aircraft mass at the end of cruise. Reserve fuel is not carried."""
+    """Use operating empty mass plus passenger and baggage payload at cruise end."""
     return operating_empty_mass(aircraft) + c.PAX_MASS * aircraft.seats * load_factor
 
 
@@ -51,7 +51,7 @@ def breguet_constant(L_over_D, eta, lhv=c.LHV):
 
 
 def cruise_fuel(L_over_D, distance, mass_end, eta, lhv=c.LHV):
-    """Fuel (kg) needed to cruise a given distance, from the Breguet range equation."""
+    """Use the Breguet range equation to estimate cruise fuel in kg."""
     return mass_end * (np.exp(breguet_constant(L_over_D, eta, lhv) * distance) - 1.0)
 
 

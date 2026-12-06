@@ -1,11 +1,12 @@
 """Airline impact assessment beyond CO2.
 
-Usage:
+Run from the repository root with:
+
     python3 main.py path/to/data [--samples N]
 
-where path/to/data holds the Emissions, GC_Output and QAEI_Contrails
-directories of the QAEI coursework input data. Writes Results_Basic/ (basic
-methods throughout) and Results_Advanced/ (advanced emissions method).
+Pass the directory containing Emissions, GC_Output and QAEI_Contrails.
+The script writes the basic runs to Results_Basic/ and repeats the
+assessment with advanced emissions in Results_Advanced/.
 """
 
 import argparse
@@ -32,7 +33,7 @@ ETA_OVERALL = 0.30
 
 
 def fly_mission(airline, altitude=CRUISE_ALTITUDE, eta=ETA_OVERALL):
-    """Basic method: cruise fuel burn and emissions for a single flight."""
+    """Estimate fuel burn and emissions for one cruise-only leg."""
     ac = airline.aircraft
     T, p = isa(altitude)
     distance, time = cruise_mission(airline.origin, airline.destination, ac.mach, altitude)
@@ -47,7 +48,7 @@ def fly_mission(airline, altitude=CRUISE_ALTITUDE, eta=ETA_OVERALL):
 
 
 def annual_fuel_map(airline, flight):
-    """Annual fuel burn per unit area (kg km-2) on the 1 x 1 degree grid."""
+    """Sum fuel from both directions and divide by cell area (kg/km2 per year)."""
     out = grid_mission(airline.origin, airline.destination,
                        flight["mass_end"], flight["breguet_c"])
     back = grid_mission(airline.destination, airline.origin,
@@ -193,7 +194,7 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
 
 
 def monte_carlo(airline, sens, con, distance_km, n_samples, seed):
-    """Propagate the uncertain inputs through the whole chain, BAU and SAF."""
+    """Draw uncertain inputs once per sample and use that draw for both fuels."""
     rng = np.random.default_rng(seed)
     em_inputs, p = sample_inputs(n_samples, rng)
     _, annual = fly_year(airline, em_inputs)
@@ -217,8 +218,8 @@ def monte_carlo(airline, sens, con, distance_km, n_samples, seed):
           "deaths": deaths, "climate": climate, "cost": bau["usd_total"],
           "saf_net": delta["net"], "saf_env": delta["environment"]}
 
-    # Contribution of each group of inputs to the spread of the total cost:
-    # vary one group, hold the others at their central values.
+    # Change one group at a time to estimate its share of cost variance.
+    # Keep the other input groups at their central values.
     nominal_annual = {k: np.full(n_samples, np.median(v)) for k, v in annual.items()}
     shares = {}
     for group, keys in GROUPS.items():
@@ -253,7 +254,7 @@ def monte_carlo(airline, sens, con, distance_km, n_samples, seed):
 
 
 def save_fuel_grid(grid, path):
-    """Annual fuel burn on the 1 x 1 degree x 100 m grid as a compressed netCDF file."""
+    """Write annual fuel burn (kg) to compressed NetCDF on the 1 x 1 degree x 100 m grid."""
     import xarray as xr
     from qaei.gridding import LAT_EDGES, LEVEL_DEPTH, LON_EDGES
     ds = xr.Dataset(

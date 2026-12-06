@@ -1,4 +1,4 @@
-"""Checks on the advanced emissions method and the pieces added for T2-T4."""
+"""Check the advanced mission, gridding and SAF arithmetic."""
 
 import numpy as np
 import pytest

@@ -28,7 +28,7 @@ S_TO_SO2 = 0.98          # fraction of sulphur emitted as SO2
 M_O3 = 48.0e-3
 M_NO2 = 46.0e-3
 
-# Landing and take-off cycle: time in mode (s) for idle, approach, climb-out, take-off
+# LTO mode durations (s) in idle, approach, climb-out and take-off order.
 LTO_TIMES = (26 * 60.0, 4 * 60.0, 2.2 * 60.0, 0.7 * 60.0)
 
 # Operations
@@ -36,7 +36,7 @@ PAX_MASS = 100.0         # kg per passenger including baggage
 FLIGHTS_PER_YEAR = 2 * 365
 SECONDS_PER_YEAR = 365.25 * 24 * 3600
 
-# Pre-computed GEOS-Chem runs: NOx added along each route, kg/yr (NO2 basis)
+# Annual route NOx perturbation in the GEOS-Chem runs (kg as NO2).
 NOX_REFERENCE = 28.1e6
 
 # Climate metrics
@@ -65,7 +65,7 @@ VSL_USD = 17.1e6         # value of a statistical life
 SCC_USD = 226.0          # social cost of carbon per tonne CO2
 GBP_PER_USD = 1.0 / 1.278    # 2024 average exchange rate
 
-# Fuel price. IATA: jet fuel averaged USD 99 per barrel in 2024.
+# IATA gives an average jet fuel price of USD 99 per barrel for 2024.
 BARREL = 0.158987        # m3
 JET_DENSITY = 800.0      # kg/m3
 JET_FUEL_USD_PER_KG = 99.0 / (BARREL * JET_DENSITY)
@@ -76,6 +76,6 @@ SAF_NVPM_FACTOR = 0.50
 SAF_FSC = 0.0
 SAF_PRICE_FACTOR = 2.0
 # Halving the initial ice crystal number cuts contrail cirrus forcing by
-# roughly 20% (Burkhardt et al., 2018); 15% for halved soot number in
+# roughly 20% (Burkhardt et al., 2018). Halving soot number gives 15% in
 # Bock and Burkhardt (2019).
 SAF_CONTRAIL_FACTOR = 0.80

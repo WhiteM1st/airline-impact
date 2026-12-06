@@ -1,4 +1,4 @@
-"""Checks against worked values from the lectures, tutorials and problem sets."""
+"""Check the numerical methods against course examples and physical limits."""
 
 import numpy as np
 import pytest

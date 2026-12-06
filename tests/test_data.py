@@ -1,6 +1,7 @@
-"""Checks that need the QAEI input data. Skipped if it isn't there.
+"""Check the reference inventory and ATLANTIC responses against the course data.
 
-Point QAEI_DATA at the data folder, or put it in ./data.
+The tests look in ./data by default. Set QAEI_DATA to use a different
+input directory.
 """
 
 import os
@@ -16,7 +17,7 @@ pytestmark = pytest.mark.skipif(not (DATA / "GC_Output").is_dir(), reason="no in
 
 
 def test_emissions_file_total():
-    # Files are described as 28.1 Gg/yr; integrating gives 28.0
+    # The file integrates to 28.0 Gg/yr, within 1% of the stated 28.1.
     assert nox_in_emissions_file(DATA / "Emissions" / "ATLANTIC.nc") == pytest.approx(28.1e6, rel=0.01)
 
 

@@ -1,23 +1,23 @@
-"""Fuel-proportional emissions and Boeing Fuel Flow Method 2 for NOx and nvPM."""
+"""Calculate fixed fuel emissions, NOx with BFFM2, and nvPM with two methods."""
 
 import numpy as np
 
 from . import constants as c
 from .airline import engine_arrays
 
-# Installation corrections applied to the databank fuel flows
-# (idle, approach, climb-out, take-off)
+# Correct the databank fuel flows for engine installation effects.
+# The factors follow idle, approach, climb-out and take-off order.
 INSTALLATION = np.array([1.100, 1.020, 1.013, 1.010])
 
 
 def calc_LTO(ei_vec, fuel_flow_vec, n_engines=2, times=c.LTO_TIMES):
-    """Fuel burn (kg) and emission (units of EI x kg) over one LTO cycle."""
+    """Return fuel (kg) and emissions (emission-index units times kg) for one LTO cycle."""
     fuel = n_engines * np.asarray(fuel_flow_vec) * np.asarray(times)
     return fuel.sum(), (fuel * np.asarray(ei_vec)).sum()
 
 
 def fixed_emissions(fuel):
-    """CO2, H2O, SO2 and sulphate (as SO4) masses for a given fuel burn."""
+    """Return CO2, water vapour, SO2 and sulphate masses in kg."""
     return {
         "CO2": c.EI_CO2 * fuel,
         "H2O": c.EI_H2O * fuel,
@@ -34,10 +34,10 @@ def sea_level_fuel_flow(ff, mach, T, p):
 
 
 def _interp_loglog(x, xs, ys):
-    """Piecewise-linear interpolation in log-log space, held constant outside the data.
+    """Interpolate between positive databank points in log-log space.
 
-    Falls back to linear interpolation if any ordinate is zero. Works on
-    scalars or arrays of x.
+    Use the nearest endpoint beyond the tabulated range. Interpolate in
+    linear space if any ordinate is zero or negative.
     """
     xs = np.asarray(xs, dtype=float)
     ys = np.asarray(ys, dtype=float)
@@ -47,10 +47,10 @@ def _interp_loglog(x, xs, ys):
 
 
 def NOx_EI(engine, mach, T, p, ff, q=0.0):
-    """NOx emissions index (g/kg, NO2 basis) at cruise.
+    """Estimate the NOx index (g/kg of fuel on an NO2 mass basis).
 
-    ff is the in-flight fuel flow per engine (kg/s) and q the ambient
-    specific humidity (kg/kg).
+    ff is the fuel flow per engine (kg/s). q is the ambient specific
+    humidity (kg/kg).
     """
     fuel_flow, ei_nox, _, _ = engine_arrays(engine)
     theta = T / c.T_SL
@@ -62,10 +62,10 @@ def NOx_EI(engine, mach, T, p, ff, q=0.0):
 
 
 def nvPM_EI(engine, mach, T, p, ff):
-    """nvPM mass (mg/kg) and number (particles/kg) emissions indices at cruise.
+    """Interpolate nvPM mass (mg/kg) and number (particles/kg) indices.
 
-    The databank values are interpolated at the sea-level equivalent fuel flow.
-    No altitude correction is applied.
+    Use sea-level-equivalent fuel flow to select the databank values.
+    The returned indices are the interpolated values.
     """
     fuel_flow, _, ei_mass, ei_number = engine_arrays(engine)
     ff_sl = sea_level_fuel_flow(ff, mach, T, p)
@@ -74,12 +74,11 @@ def nvPM_EI(engine, mach, T, p, ff):
 
 
 def nvPM_EI_MEEM(engine_sl, mach, T, p, ff, hydrogen_content=13.8):
-    """nvPM mass (mg/kg) and number (particles/kg) EIs with MEEM2 (Ahrens et al., 2025).
+    """Estimate nvPM mass (mg/kg) and number (particles/kg) with MEEM2.
 
-    engine_sl holds the system-loss-corrected databank values (not the
-    as-measured ones on the data card). The databank profile is interpolated
-    at the sea-level-equivalent fuel flow and then taken to altitude with
-    the MEEM pressure and temperature scaling, as implemented in pycontrails.
+    engine_sl contains the system-loss-corrected databank indices. The
+    pycontrails calculation interpolates those indices at the sea-level
+    equivalent flow and scales them to ambient temperature and pressure.
     """
     from pycontrails.models.emissions import nvpm
 
@@ -103,10 +102,10 @@ def nvPM_EI_MEEM(engine_sl, mach, T, p, ff, hydrogen_content=13.8):
 
 
 def cruise_emissions(engine, n_engines, fuel, time, mach, T, p, q=0.0):
-    """Emissions for one flight from the mean cruise fuel flow.
+    """Estimate emissions using the mean fuel flow for one cruise leg.
 
-    Returns a dictionary of masses in kg, plus the nvPM particle count and
-    the emissions indices used.
+    The result contains emitted masses in kg, the number of nvPM
+    particles and the emission indices used to calculate them.
     """
     ff = fuel / time / n_engines
     ei_nox = NOx_EI(engine, mach, T, p, ff, q)

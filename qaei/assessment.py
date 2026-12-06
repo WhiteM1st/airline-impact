@@ -1,4 +1,4 @@
-"""Putting the pieces together: BAU and SAF scenarios, costs, and the output rows."""
+"""Define the two fuel scenarios and write their annual results."""
 
 import numpy as np
 
@@ -8,13 +8,13 @@ from .impact import assess, available_seat_km, gbp_per_ask
 
 
 class Contrails:
-    """Contrail forcing from the supplied pyContrails runs, scaled to our route length."""
+    """Read the supplied contrail forcing and express it per flight-kilometre."""
 
     def __init__(self, data_dir, data_name):
         self.ef, self.data_distance = contrails.load_contrail_ef(
             data_dir / "QAEI_Contrails", data_name)
         self.warming, self.cooling = contrails.contrail_fractions(self.ef)
-        # Mean forcing per flight-km, split into warming and cooling flights
+        # Average over all flights so both signed contributions share a denominator.
         self.per_km_warm = np.where(self.ef > 0, self.ef, 0.0).mean() / self.data_distance
         self.per_km_cool = np.where(self.ef < 0, self.ef, 0.0).mean() / self.data_distance
 
@@ -23,12 +23,12 @@ class Contrails:
         return self.per_km_warm + self.per_km_cool
 
     def annual(self, distance_km, flights, warm=1.0, cool=1.0, factor=1.0):
-        """Annual energy forcing (J). warm/cool scale the two parts (Monte Carlo)."""
+        """Return annual forcing (J), with separate multipliers for warming and cooling."""
         return factor * (warm * self.per_km_warm + cool * self.per_km_cool) * distance_km * flights
 
 
 def saf_emissions(annual):
-    """Annual emissions with the brief's SAF: no sulphur, half the particles, 5% less NOx."""
+    """Set sulphur to zero, halve nvPM and reduce annual NOx by 5%."""
     saf = dict(annual)
     saf["NOx"] = annual["NOx"] * c.SAF_NOX_FACTOR
     saf["nvPM_number"] = annual["nvPM_number"] * c.SAF_NVPM_FACTOR
@@ -44,11 +44,11 @@ def scenario(annual, sensitivity, contrail_ef, fuel_kg, p=None, fuel_price=c.JET
 
 
 def compare_saf(bau, saf, contrail_factor, fuel_kg, fuel_price=c.JET_FUEL_USD_PER_KG):
-    """Benefits (positive = good) and costs of switching to SAF, USD per year.
+    """Compare the environmental benefit and extra fuel cost in USD per year.
 
-    'brief' is what the basic tools can see: the NOx-driven ozone and PM2.5
-    deaths and the NOx climate term. The other lines are literature-based
-    adjustments for things the pre-computed data cannot represent.
+    The course model accounts for NOx-driven ozone, PM2.5 and climate
+    effects. Literature factors estimate the changes in sulphate, soot and
+    contrails. A positive benefit means lower environmental cost.
     """
     d = {}
     d["brief"] = bau["usd_total"] - saf["usd_total"]
@@ -60,13 +60,13 @@ def compare_saf(bau, saf, contrail_factor, fuel_kg, fuel_price=c.JET_FUEL_USD_PE
                         + d["soot_climate"] + d["contrail"])
     d["extra_fuel_cost"] = (c.SAF_PRICE_FACTOR - 1.0) * fuel_kg * fuel_price
     d["net"] = d["environment"] - d["extra_fuel_cost"]
-    # Life-cycle CO2 cut that SAF would need to deliver for the switch to pay
+    # Express the remaining cost as a fraction of BAU combustion CO2 cost.
     d["breakeven_lca"] = np.clip(-d["net"] / bau["usd_co2"], 0.0, None)
     return d
 
 
 def result_rows(prefix, annual, res, seats, distance_km, flights):
-    """Output rows shared by the basic and advanced runs."""
+    """Format the same annual quantities for basic and advanced output."""
     ask = available_seat_km(seats, distance_km, flights)
     rows = [
         ("Annual fuel burn", annual["fuel"], "kg"),
@@ -120,7 +120,7 @@ def saf_rows(d):
 
 
 def write_numerical(path, sections):
-    """Write labelled results as 'label = value unit', grouped under '#' headings."""
+    """Write units and values as 'label = value unit' under section headings."""
     width = max(len(label) for _, rows in sections for label, _, _ in rows)
     with open(path, "w") as f:
         for title, rows in sections:

@@ -1,6 +1,7 @@
-"""Advanced emissions method (set 1): Poll-Schumann trajectory, BFFM2 NOx and MEEM nvPM
-evaluated at every time step, gridded at 1 x 1 degree x 100 m, with a Monte Carlo
-for the uncertainty.
+"""Set 1 estimates emissions along a time-stepped flight profile.
+
+Poll-Schumann supplies the aircraft performance. BFFM2 and MEEM2 give
+NOx and nvPM at each step. The nominal run also produces a fuel grid.
 """
 
 from dataclasses import dataclass, field
@@ -18,22 +19,23 @@ MINUTES = 60.0
 
 @dataclass
 class Inputs:
-    """Inputs of the advanced model. Each can be a scalar or an array of samples."""
-    fuel_factor: object = 1.0           # error of the PS fuel flow
-    oew: object = None                  # kg; default from the PS database
+    """Flight inputs for a single case or arrays of Monte Carlo samples."""
+    fuel_factor: object = 1.0           # Poll-Schumann fuel-flow multiplier
+    oew: object = None                  # kg, default from the Poll-Schumann database
     pax_mass: object = c.PAX_MASS       # kg per passenger with bags
-    reserve_minutes: object = 75.0      # final reserve + alternate
+    reserve_minutes: object = 75.0      # minutes for final reserve and alternate
     wind_east: object = 21.0            # m/s tailwind on BOS-LHR (Williams, 2016)
     wind_west: object = 10.0            # m/s headwind on LHR-BOS
-    nox_factor: object = 1.0            # error of BFFM2 at cruise
-    nvpm_factor: object = 1.0           # error of MEEM at cruise
+    nox_factor: object = 1.0            # BFFM2 NOx multiplier
+    nvpm_factor: object = 1.0           # MEEM2 nvPM multiplier
     extra: dict = field(default_factory=dict)
 
 
 def lto_split(engine=PW1100G, n_engines=2):
-    """LTO fuel (kg) and NOx (kg), plus the fuel for approach and taxi-in only.
+    """Return total LTO fuel and NOx, then fuel for approach and taxi-in.
 
-    Uses the databank fuel flows and times in mode directly, as in Tutorial 1.
+    The calculation uses the databank's fuel flows and the Tutorial 1 mode
+    durations. All three values are in kg.
     """
     ff = np.array(engine.fuel_flow)
     fuel, nox_g = calc_LTO(engine.ei_nox, ff, n_engines)
@@ -44,7 +46,7 @@ def lto_split(engine=PW1100G, n_engines=2):
 
 def leg_emissions(leg, engine=PW1100G, engine_sl=PW1100G_LOSS_CORRECTED, n_engines=2,
                   nox_factor=1.0, nvpm_factor=1.0):
-    """Fuel, NOx and nvPM at every time step of a flown leg (arrays of shape (n, steps))."""
+    """Return fuel, NOx and nvPM for each sample and time step."""
     dt = leg["dt"]
     used = dt > 0
     fuel = leg["ff"] * dt
@@ -67,7 +69,7 @@ def leg_emissions(leg, engine=PW1100G, engine_sl=PW1100G_LOSS_CORRECTED, n_engin
 
 
 def leg_positions(leg, origin, destination):
-    """Latitude, longitude and altitude at the middle of every step."""
+    """Locate each step midpoint along the great circle and in altitude."""
     s = leg["s"]
     s_next = np.concatenate([s[:, 1:], s[:, -1:]], axis=1)
     frac = np.clip(0.5 * (s + s_next) / leg["distance"], 0.0, 1.0)
@@ -78,7 +80,7 @@ def leg_positions(leg, origin, destination):
 
 
 def grid_3d(lat, lon, alt, values, n_levels=130):
-    """Sum values onto the 1 x 1 degree x 100 m grid, shape (level, lat, lon)."""
+    """Bin values on the 1 x 1 degree x 100 m grid in (level, lat, lon) order."""
     i = np.clip(np.floor(lat + 90.0).astype(int), 0, 179)
     j = np.floor(lon + 180.0).astype(int) % 360
     k = np.clip((alt // LEVEL_DEPTH).astype(int), 0, n_levels - 1)
@@ -88,11 +90,10 @@ def grid_3d(lat, lon, alt, values, n_levels=130):
 
 
 def fly_year(airline, inputs=Inputs(), ac=None, prof=Profile()):
-    """Fly the outbound and return legs for every sample in inputs.
+    """Fly each direction and total the emissions from 365 legs each way.
 
-    Returns per-flight results for each direction and the annual totals
-    (365 flights each way). Annual quantities are 'airborne above 3000 ft',
-    i.e. the part of the flight the basic method treats as cruise.
+    The airborne totals include climb, cruise and descent above 3,000 ft.
+    The LTO fuel and NOx are returned separately.
     """
     ac = ac or PSAircraft()
     oew = ac.p.amass_oew if inputs.oew is None else inputs.oew
@@ -148,7 +149,7 @@ def phase_summary(leg_dict, sample=0):
 
 
 def sample_inputs(n, rng):
-    """Monte Carlo samples of everything that is uncertain (see README / report)."""
+    """Draw aircraft, emissions and impact parameters for the Monte Carlo runs."""
     lognorm = lambda sigma: np.exp(rng.normal(0.0, sigma, n))
     ac = PSAircraft()
     emissions = Inputs(

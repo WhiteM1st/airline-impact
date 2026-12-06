@@ -1,4 +1,4 @@
-"""Aircraft, engine and route data for the three airline cases (Tutorial 1 data cards)."""
+"""Aircraft, engine and airport parameters from the Tutorial 1 data cards."""
 
 from dataclasses import dataclass
 
@@ -19,7 +19,7 @@ class Aircraft:
 
 @dataclass(frozen=True)
 class Engine:
-    """ICAO emissions databank entry, ordered idle, approach, climb-out, take-off."""
+    """ICAO databank values in idle, approach, climb-out and take-off order."""
     name: str
     fuel_flow: tuple       # kg/s per engine
     ei_nox: tuple          # g/kg
@@ -80,9 +80,9 @@ PW1100G = Engine(
     combustor="TALON X, Block-D",
 )
 
-# The data card nvPM values are as measured at the instrument. MEEM wants the
-# system-loss-corrected ones, which are also in the ICAO databank (v32, same
-# UID 01P22PW165, "EImass_SL" and "EInum_SL" columns).
+# MEEM2 uses the indices corrected for particle losses in the sampling line.
+# The corrected values are in the ICAO v32 databank for the same engine.
+# For UID 01P22PW165, use the EImass_SL and EInum_SL columns.
 PW1100G_LOSS_CORRECTED = Engine(
     "Pratt & Whitney PW1130G-JM (loss corrected)",
     fuel_flow=PW1100G.fuel_flow,
@@ -103,6 +103,6 @@ AIRLINES = {
 
 
 def engine_arrays(engine):
-    """Return the databank rows as numpy arrays."""
+    """Return fuel flow and the NOx, nvPM mass and nvPM number indices."""
     return (np.array(engine.fuel_flow), np.array(engine.ei_nox),
             np.array(engine.ei_nvpm_mass), np.array(engine.ei_nvpm_number))

@@ -1,4 +1,4 @@
-"""Map output."""
+"""Plot annual fuel, surface composition, flight profiles and uncertainty."""
 
 import matplotlib
 matplotlib.use("Agg")
@@ -12,10 +12,10 @@ from .gridding import LAT_EDGES, LON_EDGES
 
 
 def plot_fuelburn(burn_density, path, title=None, zoom=(-80.0, 10.0, 30.0, 65.0)):
-    """Map of annual fuel burn per unit area (kg km-2) on the 1 degree grid.
+    """Plot annual fuel burn per unit area (kg/km2) on the 1 degree grid.
 
-    Top panel is the global map; the route is only a few cells wide, so the
-    bottom panel repeats it zoomed in on the North Atlantic.
+    The upper panel covers the whole globe. The lower panel shows the
+    North Atlantic cells at a scale where individual cells are visible.
     """
     from matplotlib.ticker import NullFormatter
 
@@ -60,7 +60,7 @@ def plot_profile(legs, path):
 
 
 def plot_uncertainty(mc, path):
-    """Monte Carlo spread of the annual cost and of the SAF net benefit."""
+    """Plot the cost and SAF benefit distributions and the one-group variance shares."""
     fig, axes = plt.subplots(1, 3, figsize=(11, 3.2))
     axes[0].hist(mc["cost"] * 1e-6, bins=40, color="tab:grey")
     axes[0].set_xlabel("BAU environmental cost, USD million/yr")
@@ -80,11 +80,10 @@ def plot_uncertainty(mc, path):
 
 
 def cell_polygons(lon_b, lat_b):
-    """Corner coordinates of every cubed-sphere cell, shape (n_cells, 4, 2).
+    """Return cubed-sphere cell corners in (n_cells, 4, 2) order.
 
-    Each cell's longitudes are made continuous (no 360 degree jump inside a
-    cell) and a corner sitting exactly on a pole takes the mean longitude of
-    the other three, so polar cells come out as proper quadrilaterals.
+    Unwrap longitudes within each cell at the date line. At a pole, use
+    the mean longitude of the other three corners to close the polygon.
     """
     nf, ny, nx = lon_b.shape[0], lon_b.shape[1] - 1, lon_b.shape[2] - 1
     idx = [(0, 0), (0, 1), (1, 1), (1, 0)]
@@ -104,12 +103,10 @@ def cell_polygons(lon_b, lat_b):
 
 
 def plot_cubed_sphere(grid, field, path, label, title=None):
-    """Global map of a C48 surface field (e.g. a change in surface ozone).
+    """Draw a C48 surface field with a colour scale centred at zero.
 
-    Every cell is drawn as a polygon from the corner coordinates in
-    c48_grid.nc4, plus copies shifted by +/-360 degrees so cells that
-    straddle the date line are not lost. The colour scale is symmetric
-    about zero, as in the example in the coursework brief.
+    Use the cell corners from c48_grid.nc4. Copies shifted by 360 degrees
+    in both directions keep the cells that cross the date line visible.
     """
     from matplotlib.collections import PolyCollection
 

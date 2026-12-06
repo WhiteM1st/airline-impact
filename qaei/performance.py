@@ -1,14 +1,10 @@
-"""Full-flight performance model for the advanced method.
+"""Time-stepped mission model for the advanced emissions calculation.
 
-The aerodynamics and engine efficiency come from the Poll-Schumann (PS) model
-(Poll and Schumann 2021, parts 1-3) as implemented in pycontrails, using its
-A321neo coefficients. What is done here is the mission itself: a climb,
-cruise with step climbs and descent flown along the great circle with a
-fixed time step, an along-track wind, and an iteration on the start mass so
-that the aircraft carries its trip fuel plus reserves.
-
-Everything is vectorised over samples, so the nominal flight (one sample) and
-the Monte Carlo (hundreds of samples) run through the same code.
+The pycontrails Poll-Schumann implementation supplies aerodynamic and
+efficiency functions with A321neo coefficients. The mission follows a
+great circle through climb, cruise with step climbs, and descent.
+Start mass is iterated to carry trip fuel and reserves. The nominal
+flight and Monte Carlo draws use the same integrator.
 """
 
 from dataclasses import dataclass
@@ -24,18 +20,18 @@ from .mission import great_circle_distance, isa, speed_of_sound
 FT = 0.3048                # m
 KT = 1852.0 / 3600.0       # m/s
 FPM = FT / 60.0            # m/s
-Q_FUEL_PS = 43.13e6        # J/kg, the LHV the PS coefficients were fitted with
+Q_FUEL_PS = 43.13e6        # J/kg, fuel LHV used to fit the Poll-Schumann coefficients
 
 
 @dataclass
 class Profile:
-    """Speed schedule and procedures. Defaults are typical A320-family values."""
+    """Speed and vertical profile settings for the A321neo mission."""
     mach: float = 0.78                 # cruise Mach number (data card)
     cas_low: float = 250.0 * KT        # below FL100
     cas_climb: float = 290.0 * KT
     cas_descent: float = 280.0 * KT
     h_slow: float = 10000.0 * FT
-    h_start: float = 3000.0 * FT       # LTO cycle ends / starts at 3000 ft
+    h_start: float = 3000.0 * FT       # handover between the airborne model and LTO
     descent_angle: float = 3.0         # degrees, relative to the ground
     min_climb_rate: float = 300.0 * FPM
     max_accel: float = 0.4             # m/s2
@@ -45,7 +41,7 @@ class Profile:
 
 
 def flight_levels(eastbound, ceiling_ft):
-    """Allowed cruise altitudes (m): odd thousands of feet eastbound, even westbound."""
+    """Return cruise altitudes (m), using odd thousands of feet eastbound and even westbound."""
     first = 290 if eastbound else 300
     fl = np.arange(first, 431, 20)
     return fl[fl * 100 <= ceiling_ft] * 100 * FT
@@ -59,7 +55,7 @@ def mach_from_cas(cas, p):
 
 
 class PSAircraft:
-    """Thin wrapper around the PS functions for one aircraft type."""
+    """Evaluate Poll-Schumann performance and thrust limits for one aircraft type."""
 
     def __init__(self, icao_type="A21N", engine_deterioration=0.025):
         self.p = load_aircraft_engine_params()[icao_type]
@@ -77,7 +73,7 @@ class PSAircraft:
         return cl, cd
 
     def max_thrust(self, mach, T, p):
-        """Maximum available thrust (N, all engines), PS operational limits."""
+        """Return total available engine thrust (N) under the Poll-Schumann limits."""
         a = self.p
         ct_eta_b = ps.thrust_coefficient_at_max_efficiency(mach, a.m_des, a.c_t_des)
         ct_max = lims.max_available_thrust_coefficient(T, mach, ct_eta_b, a)
@@ -118,15 +114,14 @@ def climb_rate_schedule(h):
 
 def fly(origin, destination, start_mass, wind, fuel_factor, ac, prof=Profile(),
         eastbound=True, record=True):
-    """Fly one leg for a batch of samples.
+    """Integrate one leg for a batch of flight samples.
 
-    origin, destination   (lat, lon) in degrees
-    start_mass            aircraft mass at 3000 ft after take-off (kg), array (n,)
-    wind                  along-track wind (m/s, positive = tailwind), array (n,)
-    fuel_factor           multiplier on PS fuel flow (model error), array (n,)
+    Origin and destination are (lat, lon) in degrees. start_mass is the
+    aircraft mass in kg at 3,000 ft. wind is in m/s, positive for a
+    tailwind. fuel_factor scales the Poll-Schumann fuel flow.
 
-    Returns a dict of (n, steps) arrays describing the trajectory, plus the
-    fuel burned and the cruise fuel flow at top of descent for each sample.
+    The trajectory arrays have shape (samples, steps). The result also
+    gives the fuel used and the cruise fuel flow at top of descent.
     """
     start_mass = np.atleast_1d(np.asarray(start_mass, dtype=float))
     n = start_mass.size
@@ -144,8 +139,8 @@ def fly(origin, destination, start_mass, wind, fuel_factor, ac, prof=Profile(),
     tas_prev = np.full(n, np.nan)
     ff_tod = np.full(n, np.nan)
 
-    # Initial cruise level: the allowed level with the lowest fuel per km for
-    # the start mass, among those the aircraft can still climb into.
+    # Estimate mass at cruise entry, then pick the reachable level with
+    # the lowest fuel burn per ground kilometre.
     target = _best_level(ac, levels, m * 0.98, prof.mach, wind, prof)
 
     keys = ("s", "h", "mass", "ff", "tas", "mach", "T", "p", "phase", "dt")
@@ -163,7 +158,7 @@ def fly(origin, destination, start_mass, wind, fuel_factor, ac, prof=Profile(),
         mach = np.minimum(mach_from_cas(cas, p), prof.mach)
         mach = np.where(phase == CRUISE, prof.mach, mach)
         tas = mach * a
-        # Speed changes (e.g. accelerating at FL100) are limited to a_max
+        # Limit acceleration during speed changes such as the transition at FL100.
         lim = prof.max_accel * dt
         tas = np.where(np.isnan(tas_prev), tas,
                        np.clip(tas, tas_prev - lim, tas_prev + lim))
@@ -171,7 +166,7 @@ def fly(origin, destination, start_mass, wind, fuel_factor, ac, prof=Profile(),
         dv_dt = np.where(np.isnan(tas_prev), 0.0, (tas - tas_prev) / dt)
         gs = tas + wind * np.clip((h - prof.h_start) / (9000.0 - prof.h_start), 0.0, 1.0)
 
-        # Vertical speed
+        # Apply the thrust-limited vertical speed during climb.
         zero = np.zeros(n)
         cl, cd = ac.drag(m, mach, T, p, zero)
         excess = ac.max_thrust(mach, T, p) - m * c.G0 * cd / cl - m * dv_dt
@@ -180,8 +175,8 @@ def fly(origin, destination, start_mass, wind, fuel_factor, ac, prof=Profile(),
         climbing = (phase == CLIMB) | ((phase == CRUISE) & (h < target - 1.0))
         rate = np.where(phase == CLIMB, climb_rate_schedule(h), 1000.0 * FPM)
         vs = np.where(climbing, np.clip(np.minimum(rate, vs_max), 0.0, None), vs)
-        # If the aircraft can no longer climb usefully (and is not just
-        # accelerating), settle at the highest allowed level already reached.
+        # Level off at the highest flight level reached when the climb rate drops
+        # below the threshold after acceleration.
         stuck = climbing & (vs_max < prof.min_climb_rate) & (np.abs(dv_dt) < 0.05) \
             & (h >= levels[0])
         if stuck.any():
@@ -199,7 +194,7 @@ def fly(origin, destination, start_mass, wind, fuel_factor, ac, prof=Profile(),
                                    np.where(active, dt, 0.0))):
                 rec[k].append(np.array(v, dtype=float))
 
-        # Advance
+        # Advance distance and reduce mass by the fuel burned in this step.
         ds = np.where(active, gs * np.cos(np.radians(gamma)) * dt, 0.0)
         s = s + ds
         h = h + vs * dt
@@ -207,7 +202,7 @@ def fly(origin, destination, start_mass, wind, fuel_factor, ac, prof=Profile(),
         burn += ff * dt
         tas_prev = tas
 
-        # Phase changes
+        # Switch flight phase as the next altitude or distance target is reached.
         top = (phase == CLIMB) & (h >= target)
         h = np.where(top | ((phase == CRUISE) & (h > target)), np.minimum(h, target), h)
         phase = np.where(top, CRUISE, phase)
@@ -237,7 +232,7 @@ def _next_level(levels, current):
 
 
 def _best_level(ac, levels, mass, mach, wind, prof):
-    """Allowed level with the lowest fuel per km that can still be reached."""
+    """Choose the reachable flight level with the lowest fuel burn per ground kilometre."""
     best = np.full(mass.shape, levels[0])
     best_sf = np.full(mass.shape, np.inf)
     for lev in levels:
@@ -254,7 +249,7 @@ def _best_level(ac, levels, mass, mach, wind, prof):
 
 
 def _step_climb_pays(ac, mass, h, up, prof, wind):
-    """True where cruising one allowed level higher saves more than step_gain."""
+    """Check whether the next allowed level is reachable and saves enough fuel."""
     mach = np.full(mass.shape, prof.mach)
     T0, p0 = isa(h)
     T1, p1 = isa(up)
@@ -270,11 +265,11 @@ def _step_climb_pays(ac, mass, h, up, prof, wind):
 
 def plan_flight(origin, destination, zero_fuel_mass, wind, fuel_factor, reserve_minutes,
                 lto_arrival_fuel, ac, prof=Profile(), eastbound=True, n_iter=5):
-    """Fly one leg, iterating on the start mass until the fuel load is consistent.
+    """Iterate the mass at 3,000 ft until it matches the required fuel load.
 
-    Fuel on board at 3000 ft = trip fuel above 3000 ft + fuel for the approach
-    and taxi-in + 5% contingency + reserve_minutes at the end-of-cruise fuel
-    flow (final reserve plus alternate).
+    The required fuel covers the flight above 3,000 ft, approach and
+    taxi-in, 5% contingency and the specified minutes of reserve at the
+    end-of-cruise fuel flow.
     """
     zfm = np.atleast_1d(np.asarray(zero_fuel_mass, dtype=float))
     reserve_minutes = np.broadcast_to(reserve_minutes, zfm.shape)

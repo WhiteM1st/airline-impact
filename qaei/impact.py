@@ -1,4 +1,4 @@
-"""Health and climate impact functions and their monetary valuation."""
+"""Estimate annual premature deaths, CO2e and their social costs."""
 
 import numpy as np
 
@@ -11,24 +11,24 @@ def population_over_30():
 
 
 def pm25_to_morts(delta_pm, rr=c.RR_PM25_PER_UGM3):
-    """Annual premature deaths from a change in population-weighted PM2.5 (ug/m3)."""
+    """Apply the PM2.5 health slope to population-weighted exposure (ug/m3)."""
     beta = np.log(rr)
     return population_over_30() * c.MORTALITY_ALL_CAUSE_30 * np.expm1(beta * delta_pm)
 
 
 def o3_to_morts(delta_o3, rr=c.RR_O3_PER_10PPB):
-    """Annual premature deaths from a change in population-weighted ozone (ppbv)."""
+    """Apply the ozone health slope to population-weighted exposure (ppbv)."""
     beta = np.log(rr) / 10.0
     return population_over_30() * c.MORTALITY_RESPIRATORY * np.expm1(beta * delta_o3)
 
 
 def so2_to_morts(so2):
-    """Deaths per year from sulphate PM2.5, for an SO2 emission in kg/yr."""
+    """Estimate sulphate-related premature deaths from annual SO2 (kg/yr)."""
     return c.DEATHS_PER_KG_SO2 * so2
 
 
 def nox_to_co2e(nox, gwp=c.GWP100_NOX):
-    """kg CO2e (GWP100) for a NOx emission in kg on an NO2 mass basis."""
+    """Convert NOx (kg as NO2) to kg CO2e using GWP100."""
     return gwp * nox
 
 
@@ -41,15 +41,12 @@ def co2e_to_usd(co2e_kg, scc=c.SCC_USD):
 
 
 def assess(annual, sensitivity, contrail_ef, p=None):
-    """Climate and air quality impacts of one year of operations, and their cost.
+    """Estimate the annual climate and air quality costs of the route.
 
-    annual       annual emissions in kg ('CO2', 'NOx') or particles
-    sensitivity  response per kg of NOx: 'ozone_kg', 'ozone_ppb', 'pm_ugm3'
-    contrail_ef  annual contrail energy forcing (J)
-    p            optional parameter overrides (used by the Monte Carlo):
-                 rr_pm, rr_o3, gwp_nox, scc, vsl, response_o3, response_pm
-
-    Works element-wise, so any input can be an array of samples.
+    annual gives emissions in kg and the nvPM particle count. sensitivity
+    gives the atmospheric response per kg of NOx. contrail_ef is the
+    annual contrail energy forcing in J. Pass parameter overrides as p for
+    uncertainty runs. Each input can be a scalar or an array of samples.
     """
     p = p or {}
     nox = annual["NOx"]
@@ -79,7 +76,7 @@ def assess(annual, sensitivity, contrail_ef, p=None):
     out["usd_air_quality"] = out["usd_o3"] + out["usd_pm"]
     out["usd_total"] = out["usd_climate"] + out["usd_air_quality"]
 
-    # Terms the brief does not ask for in the totals, but which change with SAF
+    # Keep literature-based sulphate and soot effects separate for the SAF comparison.
     so2 = annual.get("SO2", 0.0)
     soot = annual.get("nvPM_mass", 0.0)
     out["deaths_so2"] = so2_to_morts(so2) * p.get("so2_health", 1.0)

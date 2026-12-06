@@ -1,8 +1,7 @@
-"""Where do the basic and advanced emissions differ, and why?
+"""Compare how individual modelling choices affect fuel and emissions.
 
-Runs the advanced model with pieces switched off one at a time and prints a
-table of annual fuel, NOx and nvPM. Used for the comparison section of the
-report.
+Run the advanced mission with one assumption changed at a time and
+print annual fuel, NOx and nvPM for the report comparison.
 
     python scripts/compare_methods.py
 """
@@ -50,7 +49,7 @@ def main():
         runs[label] = legs
         totals(label, {k: float(np.squeeze(v)) for k, v in annual.items()})
 
-    # Same nominal trajectory, different nvPM methods
+    # Keep the trajectory fixed while changing the nvPM calculation.
     legs = runs["advanced, nominal"]
     print("\nnvPM number EI on the nominal trajectory (fuel-weighted mean, 1/kg)")
     for name, fn in [
@@ -72,7 +71,7 @@ def main():
             den += fuel.sum()
         print(f"  {name:<40} {num / den:.3e}")
 
-    # Where the fuel goes vertically
+    # Share of fuel burned in each altitude band.
     print("\nShare of annual fuel by altitude band (nominal)")
     fuel = np.concatenate([d["em"]["fuel"][0] for d in legs.values()])
     alt = np.concatenate([d["alt"][0] for d in legs.values()])
@@ -80,7 +79,7 @@ def main():
         sel = (alt >= lo) & (alt < hi)
         print(f"  {lo / 1e3:4.1f}-{hi / 1e3:4.1f} km  {100 * fuel[sel].sum() / fuel.sum():5.1f} %")
 
-    # Effective Breguet parameters from the PS model at mid-cruise
+    # Evaluate L/D and efficiency at a representative cruise point.
     ac = PSAircraft()
     T, p = isa(np.array([35000 * FT]))
     cl, cd = ac.drag(np.array([75e3]), np.array([0.78]), T, p, 0.0)

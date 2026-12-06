@@ -1,77 +1,62 @@
-# airline-impact
+# Heathrow to Boston airline impact
 
-Coursework for AERO70042 Quantification of Aerospace Environmental Impact.
+This is the AERO70042 coursework model for the legacy airline case. It flies an A321neo with two PW1130G-JM engines and an 80% load factor between Heathrow and Boston, with 365 flights in each direction. The model estimates the annual climate and air quality costs of using Jet A-1 or the SAF specified in the coursework.
 
-The task: take one airline flying one route, one return trip a day for a year, and work out what that does to the climate and to air quality, not just the CO2. Then compare normal jet fuel against SAF.
+## Run the model
 
-I went with the legacy airline: A321neo, two PW1100G engines (PW1130G-JM in the databank), Heathrow to Boston, 80% load factor. My advanced method is set 1, emissions.
-
-## Running it
+From the repository root, pass the directory containing `Emissions`, `GC_Output` and `QAEI_Contrails`.
 
     python3 main.py path/to/data
 
-`path/to/data` is the QAEI input data folder, i.e. the one with `Emissions`, `GC_Output` and `QAEI_Contrails` in it. It isn't in this repo. The script writes `Results_Basic/` and `Results_Advanced/`, each with `numerical.dat`, `Fuelburn.png`, `Ozone.png` and `PM.png`. The advanced folder also gets the flight profile, the Monte Carlo plot and the 3D fuel grid as netCDF.
+The [course input archive](https://drive.google.com/drive/folders/1Q4ZbQyN-yj331aDKt85j2ipwMkhzWJmh) supplies those directories. The model uses the corrected `ATLANTIC` case, the GEOS-Chem baseline, the C48 grid and population, and the twelve months of `ATLANTIC` contrail forcing. The archive goes in a separate input directory.
 
-It takes about a minute. `--samples N` changes the size of the Monte Carlo (default 400).
-
-Needs numpy, scipy, xarray, netCDF4, pandas, matplotlib, cartopy and pycontrails. The conda line from the coursework sheet covers all of it:
+The coursework's conda command sets up the runtime.
 
     conda create --name qaei -c conda-forge python=3.12 numpy scipy xarray netCDF4 pandas matplotlib cartopy pycontrails tqdm
+    conda activate qaei
 
-The first run needs internet because cartopy downloads its coastlines. I've been running it with pycontrails 0.66.
+The archived run used pycontrails 0.66.1. Cartopy may fetch its coastlines on the first run. With the default 400 Monte Carlo samples the model takes about a minute on the machine used for the report. Set `--samples N` to change the sample count.
 
-Tests: `python -m pytest`. Most of them check the code against numbers from the lectures, tutorials and problem sets. `tests/test_data.py` needs the input data and is skipped without it (it looks in `./data` or wherever `QAEI_DATA` points).
+Both output directories, `Results_Basic/` and `Results_Advanced/`, contain `numerical.dat` and maps of fuel burn, surface ozone and surface PM2.5. `Results_Advanced/` also contains the flight profile, Monte Carlo plots and the NetCDF fuel grid.
 
-`scripts/compare_methods.py` reruns the advanced model with bits switched off. That's where the basic vs advanced comparison in the report comes from.
+Run the checks with `python -m pytest` after installing pytest in the environment. The data tests look in `./data` or at the directory set in `QAEI_DATA`. Run `python scripts/compare_methods.py` to see how the advanced model responds when individual flight or emissions assumptions change.
 
-## What it does
+## Basic method
 
-Basic (everything as in the tutorials):
+The basic calculation treats each leg as still-air cruise at 11 km. It uses the Breguet equation with L/D = 20 and efficiency = 0.30. The 50.1 t operating empty mass comes from the data card's MTOW less maximum fuel and payload. Passenger mass is 100 kg including baggage, and the model carries no cargo. BFFM2 estimates NOx at the mean cruise fuel flow. The basic nvPM indices come from log-log interpolation of the data card at the equivalent sea-level flow. The model distributes the Breguet fuel burn on a one-degree grid.
 
-- cruise fuel from the great circle distance and Breguet (L/D 20, overall efficiency 0.30, 11 km ISA, no wind)
-- NOx with BFFM2, nvPM by the same log-log interpolation of the data card numbers
-- fuel burn onto a 1x1 degree grid
-- ozone and PM2.5 from the GEOS-Chem runs: (route run - baseline), scaled linearly by our NOx / 28.1 Gg
-- population-weighted exposure with the 2015 population on the C48 grid, then deaths with the log-linear functions from tutorial 4
-- CO2 + NOx (GWP100 of 34.7 per kg NO2) and contrails from the supplied pyContrails energy forcing
-- money: VSL of 17.1M USD and SCC of 226 USD/t, both 2024 dollars
+For air quality, it subtracts the GEOS-Chem baseline from the ATLANTIC run and scales the response by the airline's annual NOx divided by 28.1 Gg. The emissions file integrates to 28.0 Gg, close to the stated reference. The course's 2015 C48 population weights the surface changes before the Tutorial 4 health functions are applied.
 
-Advanced (set 1):
+The contrail calculation uses the mean forcing per kilometre from the supplied runs in both directions. The runs use one departure time, so the estimate inherits that restriction. CO2 and NOx are converted to CO2e alongside contrails, using a GWP100 of 34.7 per kg of NOx on an NO2 mass basis. The central valuation uses USD 17.1 million per statistical life and USD 226 per tonne of CO2e, both in 2024 dollars.
 
-- Poll-Schumann performance model (the pycontrails implementation and its A321neo coefficients) flown along the great circle in 20 s steps: climb with a 250/290 kt schedule, cruise at M0.78 on semicircular flight levels with step climbs, 3 degree descent. Start mass is iterated so the aircraft carries trip fuel, 5% contingency and 75 min of reserve.
-- An along-track wind: 21 m/s tailwind eastbound (Williams 2016) and 10 m/s headwind westbound (my guess; westbound flights route around the jet).
-- BFFM2 NOx at every step instead of once for the mean cruise fuel flow.
-- nvPM with MEEM2 (Ahrens et al. 2025, the pycontrails version), using the loss-corrected databank values. The data card numbers aren't loss corrected, which turns out to be the biggest change.
-- Fuel gridded at 1 x 1 degree x 100 m.
-- A Monte Carlo over the emissions inputs and the rest of the impact chain (atmospheric response, health functions, GWP of NOx, contrail forcing, VSL, SCC at three discount rates), so every number comes with a spread. It also splits the variance between the groups.
+## Advanced emissions (Set 1)
 
-SAF scenario (both runs): no sulphur, half the nvPM, 5% less NOx, fuel at twice the price. The pre-computed data only respond to NOx, so the rest is handled with numbers from the literature and kept on separate lines: sulphate deaths per kg SO2 from Kapadia et al. (2016), the GWP100 of SO2 and soot from Lee et al. (2021), and a 20% cut in contrail forcing for halved ice crystal numbers from Burkhardt et al. (2018).
+The Poll-Schumann model in pycontrails supplies A321neo performance coefficients and an operating empty mass of 48.5 t. The mission runs in 20 s steps starting at 3,000 ft after take-off and ending at 3,000 ft on approach. It climbs at 250/290 kt, cruises at Mach 0.78 with step climbs and descends at three degrees. The start mass includes the trip fuel, 5% contingency and 75 min of reserve. The assumed along-track wind is a 21 m/s tailwind eastbound (Williams, 2016) and a 10 m/s headwind westbound.
 
-## Assumptions worth knowing about
+The model applies BFFM2 at each step. It calculates nvPM number and mass with MEEM2 using the loss-corrected ICAO databank values for the PW1130G-JM. The loss correction accounts for most of the increase in particle count from the basic run. Fuel goes into a 1 x 1 degree x 100 m grid.
 
-- 730 flights a year (365 each way), all the same.
-- Basic OEW isn't on the data card, so it's MTOW minus max payload minus max fuel = 50.1 t. The advanced run uses the PS database OEW (48.5 t).
-- 100 kg per passenger with bags, no cargo.
-- The emissions file integrates to 28.0 Gg of NOx, not the 28.1 Gg in the brief. I scale by 28.1 as the brief says; the difference is 0.4%.
-- In the GEOS-Chem run for ATLANTIC all the NOx sits in model level 28, which is about 8.8 km. Our aircraft spends most of the flight at 10-11 km. The basic scaling can't do anything about that, so it goes into the uncertainty.
-- Contrail forcing per km from the supplied runs is applied to both directions, as the brief suggests, even though the return leg flies at a different time of day.
-- LTO emissions aren't in the totals (the brief only asks for cruise); the advanced run prints them separately.
-- Jet fuel at 99 USD/barrel (IATA 2024 average), 1.278 USD per GBP.
+The advanced airborne totals include climb and descent above 3,000 ft. LTO (landing and take-off cycle) fuel and NOx have their own output rows, and LTO fuel is included in the advanced fuel bill. The GEOS-Chem input puts its NOx into a layer at about 8.8 km, while most of the modelled cruise is at 10 to 11 km. The impact calculation scales the supplied response by total NOx and therefore carries that altitude difference as a limitation. The Monte Carlo varies emissions, response, health and valuation parameters and uses the same draw for both fuels.
 
-## Layout
+## Fuel switch
 
-    main.py                  runs everything
-    qaei/constants.py        constants and fixed assumptions, all in one place
-    qaei/airline.py          aircraft, engine and airport data from the tutorial data cards
-    qaei/mission.py          ISA, great circle distance, Breguet
-    qaei/emissions.py        LTO, fixed emission indices, BFFM2, MEEM
-    qaei/gridding.py         waypoints, cell areas, fuel burn onto the grid
-    qaei/composition.py      ozone and PM2.5 from the GEOS-Chem output
-    qaei/contrails.py        saturation pressures, SAC, contrail forcing to CO2e
-    qaei/impact.py           mortality, GWPs, VSL and SCC
-    qaei/assessment.py       BAU and SAF scenarios and the output tables
-    qaei/performance.py      the Poll-Schumann mission model
-    qaei/advanced.py         advanced emissions, 3D grid, Monte Carlo inputs
-    qaei/plotting.py         maps and figures
-    scripts/                 extra analysis for the report
-    tests/
+The SAF scenario doubles the fuel price, removes sulphur, halves nvPM and reduces NOx by 5%. The main health and climate totals keep the course's pre-computed contrail forcing and use the scaled NOx response for air quality. The SAF comparison separately includes literature estimates for sulphate health effects (Kapadia et al., 2016), aerosol climate effects (Lee et al., 2021) and a contrail forcing sensitivity for halved initial ice crystal numbers (Burkhardt et al., 2018).
+
+The fuel price is USD 99 per barrel, the 2024 IATA average. The GBP results use 1.278 USD per GBP.
+
+## Source files
+
+    main.py                  runs the two methods and writes the results
+    qaei/constants.py        assumptions, rates and units
+    qaei/airline.py          aircraft, engine and airport inputs
+    qaei/mission.py          atmosphere, distance and basic cruise fuel
+    qaei/emissions.py        fixed fuel indices, BFFM2 and MEEM2
+    qaei/gridding.py         route geometry and fuel allocation
+    qaei/composition.py      response fields and population weighting
+    qaei/contrails.py        formation checks and the forcing conversion
+    qaei/impact.py           health, climate and monetary calculations
+    qaei/assessment.py       BAU and SAF comparisons and output rows
+    qaei/performance.py      time-step flight profile using Poll-Schumann
+    qaei/advanced.py         advanced emissions, fuel grid and sampling
+    qaei/plotting.py         maps, profiles and uncertainty figures
+    scripts/                 sensitivity runs used in the report
+    tests/                   course examples and model checks

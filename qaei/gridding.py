@@ -1,4 +1,4 @@
-"""Great-circle tracks and allocation of fuel burn to a regular 1 x 1 degree grid."""
+"""Map great-circle tracks and their fuel burn on a regular degree grid."""
 
 import numpy as np
 
@@ -27,7 +27,7 @@ def track_points(start, end, fraction):
 
 
 def calc_waypoints(start, end, N):
-    """N evenly spaced (lat, lon) waypoints from start to end inclusive."""
+    """Return N equally spaced waypoints, including both endpoints."""
     lat, lon = track_points(start, end, np.linspace(0.0, 1.0, N))
     return np.column_stack([lat, lon])
 
@@ -40,12 +40,11 @@ def calc_area(lat_edges=LAT_EDGES, lon_edges=LON_EDGES):
 
 
 def grid_mission(origin, destination, mass_end, breguet_c, n_seg=200_000):
-    """Fuel burned (kg) in each 1 x 1 degree cell for a single flight.
+    """Put one flight's fuel burn (kg) on the 1 x 1 degree grid.
 
-    The track is cut into n_seg short segments. Each segment's fuel burn is
-    the Breguet mass change across it, assigned to the cell holding the
-    segment midpoint. With segments of a few tens of metres the allocation
-    error at cell boundaries is negligible.
+    Split the flight into n_seg segments. Assign the Breguet mass change
+    across each segment to the cell at its midpoint. At the default
+    spacing the segments are only a few tens of metres long on this route.
     """
     distance = great_circle_distance(origin, destination)
     edges = np.linspace(0.0, 1.0, n_seg + 1)
@@ -65,7 +64,7 @@ def level_index(altitude):
 
 
 def to_3d(grid_2d, altitude, n_levels=150):
-    """Place a single-level burn map on the 1 x 1 degree x 100 m grid."""
+    """Insert a 2D fuel map in the altitude layer containing the cruise level."""
     grid = np.zeros((n_levels,) + grid_2d.shape, dtype=np.float32)
     grid[level_index(altitude)] = grid_2d
     return grid
