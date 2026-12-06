@@ -12,7 +12,7 @@ from . import constants as c
 from .airline import PW1100G, PW1100G_LOSS_CORRECTED, engine_arrays
 from .emissions import NOx_EI, calc_LTO, fixed_emissions, nvPM_EI_MEEM
 from .gridding import LEVEL_DEPTH, track_points
-from .performance import PSAircraft, Profile, plan_flight
+from .performance import CRUISE, PSAircraft, Profile, plan_flight
 
 MINUTES = 60.0
 
@@ -146,6 +146,33 @@ def phase_summary(leg_dict, sample=0):
         out[name] = (leg["dt"][sample][sel].sum(), em["fuel"][sample][sel].sum(),
                      em["NOx"][sample][sel].sum())
     return out
+
+
+def compare_nox_resolution(legs, airline, *, cruise_only=False):
+    """Compare stepwise BFFM2 with one time-averaged operating point per leg."""
+    keys = ("fuel", "NOx", "nvPM_number", "nvPM_mass")
+    annual = dict.fromkeys(keys, 0.0)
+    annual["NOx_mean_state"] = 0.0
+    flights_per_leg = c.FLIGHTS_PER_YEAR / 2
+    for item in legs.values():
+        leg, emissions = item["leg"], item["em"]
+        selected = leg["dt"][0] > 0
+        if cruise_only:
+            selected &= leg["phase"][0] == CRUISE
+        duration = leg["dt"][0, selected]
+        if not duration.size:
+            continue
+        for key in keys:
+            annual[key] += flights_per_leg * emissions[key][0, selected].sum()
+        fuel = emissions["fuel"][0, selected].sum()
+        mach, temperature, pressure = (
+            np.average(leg[key][0, selected], weights=duration)
+            for key in ("mach", "T", "p")
+        )
+        engine_flow = fuel / (duration.sum() * airline.aircraft.n_engines)
+        index = NOx_EI(airline.engine, mach, temperature, pressure, engine_flow)
+        annual["NOx_mean_state"] += flights_per_leg * fuel * index * 1e-3
+    return annual
 
 
 def sample_inputs(n, rng):

@@ -37,6 +37,8 @@ The model applies BFFM2 at each step. It calculates nvPM number and mass with ME
 
 The advanced airborne totals include climb and descent above 3,000 ft. LTO (landing and take-off cycle) fuel and NOx have their own output rows, and LTO fuel is included in the advanced fuel bill. The GEOS-Chem input puts its NOx into a layer at about 8.8 km, while most of the modelled cruise is at 10 to 11 km. The impact calculation scales the supplied response by total NOx and therefore carries that altitude difference as a limitation. The Monte Carlo varies emissions, response, health and valuation parameters and uses the same draw for both fuels.
 
+The advanced numerical output also gives cruise-only totals. A separate check keeps each trajectory and fuel burn fixed and compares stepwise BFFM2 with one set of time-averaged conditions per leg, both for cruise and for all airborne phases above 3,000 ft.
+
 ## Fuel switch
 
 The SAF scenario doubles the fuel price, removes sulphur, halves nvPM and reduces NOx by 5%. The main health and climate totals keep the course's pre-computed contrail forcing and use the scaled NOx response for air quality. The SAF comparison separately includes literature estimates for sulphate health effects (Kapadia et al., 2016), aerosol climate effects (Lee et al., 2021) and a contrail forcing sensitivity for halved initial ice crystal numbers (Burkhardt et al., 2018).

@@ -4,12 +4,12 @@ import numpy as np
 import pytest
 
 from qaei import constants as c
-from qaei.advanced import grid_3d, lto_split
+from qaei.advanced import compare_nox_resolution, grid_3d, lto_split
 from qaei.airline import AIRLINES, PW1100G, PW1100G_LOSS_CORRECTED
 from qaei.assessment import compare_saf
-from qaei.emissions import nvPM_EI_MEEM
+from qaei.emissions import NOx_EI, nvPM_EI_MEEM
 from qaei.mission import isa, speed_of_sound
-from qaei.performance import FT, KT, PSAircraft, flight_levels, mach_from_cas, plan_flight
+from qaei.performance import CLIMB, CRUISE, DONE, FT, KT, PSAircraft, flight_levels, mach_from_cas, plan_flight
 from qaei.plotting import cell_polygons
 
 
@@ -54,6 +54,32 @@ def test_meem_uses_loss_corrected_profile():
     ei_m, ei_n = nvPM_EI_MEEM(PW1100G_LOSS_CORRECTED, 0.0, c.T_SL, c.P_SL, ff)
     assert ei_n[0] == pytest.approx(PW1100G_LOSS_CORRECTED.ei_nvpm_number[2] * 1.1 ** 2.5, rel=1e-3)
     assert ei_m[0] == pytest.approx(PW1100G_LOSS_CORRECTED.ei_nvpm_mass[2] * 1.1 ** 2.5, rel=1e-3)
+
+
+def test_nox_resolution_uses_the_same_cruise_segments_and_fuel():
+    airline = AIRLINES["legacy"]
+    leg = {
+        "dt": np.array([[10.0, 10.0, 20.0, 0.0]]),
+        "phase": np.array([[CLIMB, CRUISE, CRUISE, DONE]]),
+        "mach": np.array([[0.5, 0.75, 0.78, np.nan]]),
+        "T": np.array([[270.0, 222.0, 216.0, np.nan]]),
+        "p": np.array([[82000.0, 26000.0, 23000.0, np.nan]]),
+    }
+    emissions = {
+        "fuel": np.array([[10.0, 6.0, 12.0, 0.0]]),
+        "NOx": np.array([[0.12, 0.08, 0.17, 0.0]]),
+        "nvPM_number": np.array([[3e14, 6e14, 9e14, 0.0]]),
+        "nvPM_mass": np.array([[7e-5, 3e-5, 4e-5, 0.0]]),
+    }
+    legs = {"out": {"leg": leg, "em": emissions}}
+    cruise = compare_nox_resolution(legs, airline, cruise_only=True)
+    airborne = compare_nox_resolution(legs, airline)
+    mean_index = NOx_EI(airline.engine, 0.77, 218.0, 24000.0, 0.30)
+    assert cruise["fuel"] == pytest.approx(365 * 18.0)
+    assert cruise["NOx"] == pytest.approx(365 * 0.25)
+    assert cruise["NOx_mean_state"] == pytest.approx(365 * 18.0 * mean_index * 1e-3)
+    assert airborne["fuel"] == pytest.approx(365 * 28.0)
+    assert airborne["NOx"] == pytest.approx(365 * 0.37)
 
 
 def test_lto_fuel_matches_databank():

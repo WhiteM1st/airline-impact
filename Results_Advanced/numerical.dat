@@ -9,10 +9,13 @@ LHR-BOS NOx emissions index (mean)                         =  1.449136e+01 g/kg
 LHR-BOS nvPM number emissions index (mean)                 =  5.956964e+14 1/kg
 LHR-BOS climb time                                         =  1.766667e+01 min
 LHR-BOS climb fuel                                         =  1.359897e+03 kg
+LHR-BOS climb NOx (NO2 basis)                              =  2.998284e+01 kg
 LHR-BOS cruise time                                        =  3.636667e+02 min
 LHR-BOS cruise fuel                                        =  1.382924e+04 kg
+LHR-BOS cruise NOx (NO2 basis)                             =  1.913831e+02 kg
 LHR-BOS descent time                                       =  1.800000e+01 min
 LHR-BOS descent fuel                                       =  1.433447e+02 kg
+LHR-BOS descent NOx (NO2 basis)                            =  8.226361e-01 kg
 BOS-LHR start mass at 3000 ft                              =  8.195245e+04 kg
 BOS-LHR reserve fuel carried                               =  3.282678e+03 kg
 BOS-LHR time above 3000 ft                                 =  5.855556e+00 h
@@ -21,10 +24,13 @@ BOS-LHR NOx emissions index (mean)                         =  1.447311e+01 g/kg
 BOS-LHR nvPM number emissions index (mean)                 =  5.993819e+14 1/kg
 BOS-LHR climb time                                         =  1.700000e+01 min
 BOS-LHR climb fuel                                         =  1.301081e+03 kg
+BOS-LHR climb NOx (NO2 basis)                              =  2.846700e+01 kg
 BOS-LHR cruise time                                        =  3.183333e+02 min
 BOS-LHR cruise fuel                                        =  1.199342e+04 kg
+BOS-LHR cruise NOx (NO2 basis)                             =  1.650324e+02 kg
 BOS-LHR descent time                                       =  1.600000e+01 min
 BOS-LHR descent fuel                                       =  1.245675e+02 kg
+BOS-LHR descent NOx (NO2 basis)                            =  7.162187e-01 kg
 Annual LTO fuel (not in totals)                            =  5.476664e+05 kg
 Annual LTO NOx (not in totals)                             =  7.719612e+03 kg
 
@@ -61,6 +67,16 @@ Fuel cost                                                  =  8.594699e+06 USD20
 Memo: sulphate PM2.5 mortalities (not in totals)           =  3.325344e-02 deaths/yr
 Memo: sulphate aerosol climate effect (not in totals)      = -2.789138e+03 tCO2e
 Memo: soot aerosol climate effect (not in totals)          =  1.521594e+02 tCO2e
+
+# Cruise-only totals and NOx resolution check on the same BAU trajectory
+Annual cruise-only fuel burn                               =  9.425272e+06 kg
+Annual cruise-only CO2                                     =  2.978386e+07 kg
+Annual cruise-only NOx, stepwise (NO2 basis)               =  1.300916e+05 kg
+Annual cruise-only nvPM emissions (number)                 =  4.765413e+21 particles
+Annual cruise-only nvPM emissions (mass)                   =  9.756577e+01 kg
+Annual cruise-only NOx, per-leg mean state (NO2 basis)     =  1.298425e+05 kg
+Annual airborne NOx, stepwise (NO2 basis)                  =  1.519875e+05 kg
+Annual airborne NOx, per-leg mean state (NO2 basis)        =  1.447437e+05 kg
 
 # Contrails (pre-computed pyContrails runs, 2019 weather)
 Mean contrail energy forcing per flight-km                 = -1.290884e+09 J/km

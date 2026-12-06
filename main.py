@@ -15,8 +15,8 @@ from pathlib import Path
 import numpy as np
 
 from qaei import constants as c
-from qaei.advanced import (GROUPS, Inputs, annual_fuel_grid, fly_year, phase_summary,
-                           sample_inputs)
+from qaei.advanced import (GROUPS, Inputs, annual_fuel_grid, compare_nox_resolution,
+                           fly_year, phase_summary, sample_inputs)
 from qaei.airline import AIRLINES
 from qaei.assessment import (Contrails, compare_saf, result_rows, saf_emissions, saf_rows,
                              scenario, write_numerical)
@@ -156,12 +156,26 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
             (f"{name} NOx emissions index (mean)", em["NOx"][0].sum() / fuel * 1e3, "g/kg"),
             (f"{name} nvPM number emissions index (mean)", em["nvPM_number"][0].sum() / fuel, "1/kg"),
         ]
-        for phase, (t, f, x) in phase_summary(legs[key]).items():
+        for phase, (t, f, nox) in phase_summary(legs[key]).items():
             flight_rows += [(f"{name} {phase} time", t / 60, "min"),
-                            (f"{name} {phase} fuel", f, "kg")]
+                            (f"{name} {phase} fuel", f, "kg"),
+                            (f"{name} {phase} NOx (NO2 basis)", nox, "kg")]
     flight_rows += [
         ("Annual LTO fuel (not in totals)", annual["lto_fuel"], "kg"),
         ("Annual LTO NOx (not in totals)", annual["lto_nox"], "kg"),
+    ]
+
+    cruise = compare_nox_resolution(legs, airline, cruise_only=True)
+    airborne = compare_nox_resolution(legs, airline)
+    diagnostic_rows = [
+        ("Annual cruise-only fuel burn", cruise["fuel"], "kg"),
+        ("Annual cruise-only CO2", cruise["fuel"] * c.EI_CO2, "kg"),
+        ("Annual cruise-only NOx, stepwise (NO2 basis)", cruise["NOx"], "kg"),
+        ("Annual cruise-only nvPM emissions (number)", cruise["nvPM_number"], "particles"),
+        ("Annual cruise-only nvPM emissions (mass)", cruise["nvPM_mass"], "kg"),
+        ("Annual cruise-only NOx, per-leg mean state (NO2 basis)", cruise["NOx_mean_state"], "kg"),
+        ("Annual airborne NOx, stepwise (NO2 basis)", airborne["NOx"], "kg"),
+        ("Annual airborne NOx, per-leg mean state (NO2 basis)", airborne["NOx_mean_state"], "kg"),
     ]
 
     mc_rows, mc = monte_carlo(airline, sens, con, distance_km, n_samples, seed)
@@ -174,6 +188,8 @@ def run_advanced(data_dir, out_dir, n_samples=400, seed=2026):
         ] + flight_rows),
         ("Business as usual (conventional jet fuel), airborne above 3000 ft",
          result_rows("", annual, bau, seats, distance_km, n)),
+        ("Cruise-only totals and NOx resolution check on the same BAU trajectory",
+         diagnostic_rows),
         ("Contrails (pre-computed pyContrails runs, 2019 weather)",
          contrail_rows(con, distance_km, bau)),
         ("SAF scenario: sulphur-free, 50% fewer particles, 5% less NOx, twice the fuel price",
